@@ -15,7 +15,9 @@ en español e inglés.
 
 ## Uso
 
-1. Abre el editor, o `web/index.html` si lo tienes en local.
+1. Abre el editor en
+   **[ferdinandoph.github.io/pmd-save-editor](https://ferdinandoph.github.io/pmd-save-editor/)**,
+   o `web/index.html` si lo tienes en local.
 2. Arrastra los ficheros `game_header`, `game_data` y `game_system` de tu
    partida, o un ZIP con ellos dentro.
 3. Edita y descarga el ZIP con la partida modificada.

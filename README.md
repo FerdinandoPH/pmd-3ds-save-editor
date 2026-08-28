@@ -14,7 +14,9 @@ English and Spanish.
 
 ## Use
 
-1. Open the editor, or `web/index.html` if you have it locally.
+1. Open the editor at
+   **[ferdinandoph.github.io/pmd-save-editor](https://ferdinandoph.github.io/pmd-save-editor/)**,
+   or `web/index.html` if you have it locally.
 2. Drop in the `game_header`, `game_data` and `game_system` files from your save,
    or a ZIP holding them.
 3. Edit, and download the ZIP with the modified save.
