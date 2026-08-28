@@ -1,0 +1,9 @@
+# Se genera al desarrollar
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.claude/
+.idea/
+.vscode/
+.DS_Store
