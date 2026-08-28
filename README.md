@@ -15,7 +15,7 @@ English and Spanish.
 ## Use
 
 1. Open the editor at
-   **[ferdinandoph.github.io/pmd-save-editor](https://ferdinandoph.github.io/pmd-save-editor/)**,
+   **[ferdinandoph.github.io/pmd-3ds-save-editor](https://ferdinandoph.github.io/pmd-3ds-save-editor/)**,
    or `web/index.html` if you have it locally.
 2. Drop in the `game_header`, `game_data` and `game_system` files from your save,
    or a ZIP holding them.
