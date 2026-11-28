@@ -87,6 +87,7 @@ const PERFILES = {
       almacen: { fichero: 'game_system', bit: 942,  conCantidad: true },
     },
     checksumFase: { game_data: 2, game_system: 4, game_header: 2 },
+    prefijoUS: 55,
   },
   psmd: {
     nombre: 'Mundo Megamisterioso',
@@ -223,11 +224,27 @@ function errorClave(clave, ...datos) {
   return e;
 }
 
+function juegoPrefix(save, fichero) {
+  const bytes = save.crudos[fichero];
+  return save.juego === 'gti' && bytes && bytes[0] === 0x17
+    && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0
+    ? save.perfil.prefijoUS : 0;
+}
+
+function concatBytes(prefijo, cuerpo) {
+  const salida = new Uint8Array(prefijo.length + cuerpo.length);
+  salida.set(prefijo);
+  salida.set(cuerpo, prefijo.length);
+  return salida;
+}
+
 /** Reconoce el juego por el envoltorio del fichero, sin llegar a interpretarlo. */
 function detectar(ficheros) {
   const uno = ficheros.game_data || ficheros.game_system || ficheros.game_header;
   if (!uno) return null;
-  const esPsmd = uno.length > PIE_PSMD_BYTES + 2 && uno[0] === 0x78
+  const tienePrefijoUS = (bytes) => bytes && bytes[0] === 0x17
+    && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0;
+  const esPsmd = !tienePrefijoUS(uno) && uno.length > PIE_PSMD_BYTES + 2 && uno[0] === 0x78
     && PIE_PSMD.every((b, i) => uno[uno.length - PIE_PSMD_BYTES + i] === b);
   return esPsmd ? 'psmd' : 'gti';
 }
@@ -285,7 +302,12 @@ async function cargar(juego, ficheros) {
   const perfil = PERFILES[juego];
   const streams = {};
   for (const n of NOMBRES_FICHERO) {
-    if (ficheros[n]) streams[n] = await perfil.codec.abrir(ficheros[n]);
+    if (ficheros[n]) {
+      const prefijo = juego === 'gti' && ficheros[n][0] === 0x17
+        && ficheros[n][1] === 0 && ficheros[n][2] === 0 && ficheros[n][3] === 0
+        ? perfil.prefijoUS : 0;
+      streams[n] = await perfil.codec.abrir(ficheros[n].subarray(prefijo));
+    }
   }
   const necesarios = new Set([perfil.dinero.fichero]);
   for (const l of Object.values(perfil.listas)) necesarios.add(l.fichero);
@@ -409,7 +431,10 @@ async function construir(save, cambios) {
     if (!save.crudos[n]) continue;
     if (!tocados.has(n)) { salida.push({ nombre: n, datos: save.crudos[n] }); continue; }
     const r = reconstruir(save, n, { money: cambios.money, listas: cambios.listas || {} });
-    salida.push({ nombre: n, datos: await perfil.codec.cerrar(r.bytes), checksum: r.checksum });
+    const prefijo = juegoPrefix(save, n);
+    const cuerpo = await perfil.codec.cerrar(r.bytes);
+    const datos = prefijo ? concatBytes(save.crudos[n].subarray(0, prefijo), cuerpo) : cuerpo;
+    salida.push({ nombre: n, datos, checksum: r.checksum });
   }
   return salida;
 }
