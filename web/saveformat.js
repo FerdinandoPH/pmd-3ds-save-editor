@@ -78,8 +78,10 @@ const PERFILES = {
   gti: {
     nombre: 'Portales al Infinito',
     codec: CRUDO,
-    // La cabecera de cada lista trae capacidad y cuenta, 32 bits cada una.
+    // En GTI cada lista trae capacidad y cuenta de 32 bits cada una.
     cabeceraBits: 64,
+    bitsCapacidad: 32,
+    bitsCuenta: 32,
     conCapacidad: true,
     dinero: { fichero: 'game_data', bit: 40, bits: 32 },
     listas: {
@@ -87,7 +89,7 @@ const PERFILES = {
       almacen: { fichero: 'game_system', bit: 942,  conCantidad: true },
     },
     checksumFase: { game_data: 2, game_system: 4, game_header: 2 },
-    prefijoUS: 55,
+    prefijoUS: 51,
   },
   psmd: {
     nombre: 'Mundo Megamisterioso',
@@ -165,8 +167,10 @@ function bitsDeRegistro(juego, id) {
 
 function leerLista(data, perfil, juego, def) {
   const bit = def.bit;
-  const capacity = perfil.conCapacidad ? readBits(data, bit, 32) : def.capacidad;
-  const count = readBits(data, bit + perfil.cabeceraBits - 32, 32);
+  const bitsCapacidad = perfil.bitsCapacidad || perfil.cabeceraBits / 2;
+  const bitsCuenta = perfil.bitsCuenta || perfil.cabeceraBits - bitsCapacidad;
+  const capacity = perfil.conCapacidad ? readBits(data, bit, bitsCapacidad) : def.capacidad;
+  const count = readBits(data, bit + bitsCapacidad, bitsCuenta);
   const inicio = bit + perfil.cabeceraBits;
   const items = [];
   let p = inicio;
@@ -186,6 +190,32 @@ function leerLista(data, perfil, juego, def) {
     p += ancho;
   }
   return { ...def, capacity, count, items, inicio, fin: p, cabeceraBits: perfil.cabeceraBits };
+}
+
+function listaCoherente(data, bit, cantidadBits, perfil, juego, conCantidad) {
+  const lista = leerLista(data, perfil, juego, { bit, conCantidad });
+  return coherente(lista) ? lista : null;
+}
+
+/** Locate the USA export's storage list, whose stream has a variable prelude. */
+function localizarAlmacenUS(data, perfil, juego) {
+  const desde = 0;
+  const hasta = data.length * 8 - 64;
+  for (let bit = desde; bit < hasta; bit++) {
+    const capacity = readBits(data, bit, 32);
+    const count = readBits(data, bit + 32, 32);
+    if (capacity !== 739 || count > capacity) continue;
+    const lista = listaCoherente(data, bit, 64, perfil, juego, true);
+    if (lista) return lista;
+  }
+  throw errorClave('noSeInterpreta', 'almacén no encontrado');
+}
+
+function bolsaUSAValida(lista) {
+  return lista.capacity === 48 && lista.count === 10 && lista.items.length === 10
+    && lista.items.slice(0, 8).every((item) => firmados([item]))
+    && lista.items.slice(8).every((item) => Number.isInteger(item.id)
+      && item.id > 0 && item.id < 1000);
 }
 
 /** Bits que ocupará la lista de `items` (sin cabecera). */
@@ -301,11 +331,13 @@ function localizarBolsa(data, perfil, juego, desde) {
 async function cargar(juego, ficheros) {
   const perfil = PERFILES[juego];
   const streams = {};
+  const prefijos = {};
   for (const n of NOMBRES_FICHERO) {
     if (ficheros[n]) {
       const prefijo = juego === 'gti' && ficheros[n][0] === 0x17
         && ficheros[n][1] === 0 && ficheros[n][2] === 0 && ficheros[n][3] === 0
         ? perfil.prefijoUS : 0;
+      prefijos[n] = prefijo;
       streams[n] = await perfil.codec.abrir(ficheros[n].subarray(prefijo));
     }
   }
@@ -331,15 +363,20 @@ async function cargar(juego, ficheros) {
     .sort((a, b) => (a[1].tras ? 1 : 0) - (b[1].tras ? 1 : 0));
   for (const [clave, def] of orden) {
     const stream = streams[def.fichero];
-    const situada = def.tras
-      ? { ...def, bit: localizarBolsa(stream, perfil, juego, listas[def.tras].fin) }
-      : def;
-    listas[clave] = leerLista(stream, perfil, juego, situada);
+    if (juego === 'gti' && clave === 'almacen' && prefijos[def.fichero]) {
+      listas[clave] = localizarAlmacenUS(stream, perfil, juego);
+    } else {
+      const situada = def.tras
+        ? { ...def, bit: localizarBolsa(stream, perfil, juego, listas[def.tras].fin) }
+        : def;
+      listas[clave] = leerLista(stream, perfil, juego, situada);
+    }
   }
   return {
-    juego, perfil, crudos: ficheros, streams, checksum, listas,
+    juego, perfil, crudos: ficheros, prefijos, streams, checksum, listas,
     money: readBits(streams[perfil.dinero.fichero], perfil.dinero.bit, perfil.dinero.bits),
-    plausible: Object.values(listas).every(coherente),
+    plausible: Object.values(listas).every((lista) => coherente(lista)
+      || (juego === 'gti' && lista === listas.bolsa && bolsaUSAValida(lista))),
   };
 }
 
