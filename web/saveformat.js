@@ -78,8 +78,10 @@ const PERFILES = {
   gti: {
     nombre: 'Portales al Infinito',
     codec: CRUDO,
-    // La cabecera de cada lista trae capacidad y cuenta, 32 bits cada una.
+    // En GTI cada lista trae capacidad y cuenta de 32 bits cada una.
     cabeceraBits: 64,
+    bitsCapacidad: 32,
+    bitsCuenta: 32,
     conCapacidad: true,
     dinero: { fichero: 'game_data', bit: 40, bits: 32 },
     listas: {
@@ -87,6 +89,7 @@ const PERFILES = {
       almacen: { fichero: 'game_system', bit: 942,  conCantidad: true },
     },
     checksumFase: { game_data: 2, game_system: 4, game_header: 2 },
+    prefijoUS: 51,
   },
   psmd: {
     nombre: 'Mundo Megamisterioso',
@@ -146,6 +149,37 @@ function popcountHasta(data, n) {
   return c;
 }
 
+/** Checksum contribution of one integer transfer through FUN_004728B8. */
+function contribucionTransferencia(valor, bits) {
+  let suma = 0;
+  while (bits >= 8) {
+    suma += valor & 0xff;
+    valor = Math.floor(valor / 256);
+    bits -= 8;
+  }
+  while (bits-- > 0) {
+    suma += valor & 1;
+    valor = Math.floor(valor / 2);
+  }
+  return suma;
+}
+
+function contribucionItem(item) {
+  return contribucionTransferencia(item.id, 12)
+    + contribucionTransferencia(item.flags >>> 0, 32)
+    + contribucionTransferencia(item.quantity, 12)
+    + contribucionTransferencia(item.a, 8)
+    + contribucionTransferencia(item.b, 8);
+}
+
+function deltaLista(anterior, nuevo) {
+  let delta = contribucionTransferencia(nuevo.length, 32)
+    - contribucionTransferencia(anterior.length, 32);
+  for (const item of anterior) delta -= contribucionItem(item);
+  for (const item of nuevo) delta += contribucionItem(item);
+  return delta;
+}
+
 /** Posición del byte de checksum dentro de un fichero de guardado. */
 function checksumBit(data, perfil, fichero) {
   const fase = perfil.checksumFase[fichero];
@@ -164,8 +198,10 @@ function bitsDeRegistro(juego, id) {
 
 function leerLista(data, perfil, juego, def) {
   const bit = def.bit;
-  const capacity = perfil.conCapacidad ? readBits(data, bit, 32) : def.capacidad;
-  const count = readBits(data, bit + perfil.cabeceraBits - 32, 32);
+  const bitsCapacidad = perfil.bitsCapacidad || perfil.cabeceraBits / 2;
+  const bitsCuenta = perfil.bitsCuenta || perfil.cabeceraBits - bitsCapacidad;
+  const capacity = perfil.conCapacidad ? readBits(data, bit, bitsCapacidad) : def.capacidad;
+  const count = readBits(data, bit + bitsCapacidad, bitsCuenta);
   const inicio = bit + perfil.cabeceraBits;
   const items = [];
   let p = inicio;
@@ -185,6 +221,32 @@ function leerLista(data, perfil, juego, def) {
     p += ancho;
   }
   return { ...def, capacity, count, items, inicio, fin: p, cabeceraBits: perfil.cabeceraBits };
+}
+
+function listaCoherente(data, bit, cantidadBits, perfil, juego, conCantidad) {
+  const lista = leerLista(data, perfil, juego, { bit, conCantidad });
+  return coherente(lista) ? lista : null;
+}
+
+/** Locate the USA export's storage list, whose stream has a variable prelude. */
+function localizarAlmacenUS(data, perfil, juego) {
+  const desde = 0;
+  const hasta = data.length * 8 - 64;
+  for (let bit = desde; bit < hasta; bit++) {
+    const capacity = readBits(data, bit, 32);
+    const count = readBits(data, bit + 32, 32);
+    if (capacity !== 739 || count > capacity) continue;
+    const lista = listaCoherente(data, bit, 64, perfil, juego, true);
+    if (lista) return lista;
+  }
+  throw errorClave('noSeInterpreta', 'almacén no encontrado');
+}
+
+function bolsaUSAValida(lista) {
+  return lista.capacity === 48 && lista.count === 10 && lista.items.length === 10
+    && lista.items.slice(0, 8).every((item) => firmados([item]))
+    && lista.items.slice(8).every((item) => Number.isInteger(item.id)
+      && item.id > 0 && item.id < 1000);
 }
 
 /** Bits que ocupará la lista de `items` (sin cabecera). */
@@ -223,11 +285,27 @@ function errorClave(clave, ...datos) {
   return e;
 }
 
+function juegoPrefix(save, fichero) {
+  const bytes = save.crudos[fichero];
+  return save.juego === 'gti' && bytes && bytes[0] === 0x17
+    && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0
+    ? save.perfil.prefijoUS : 0;
+}
+
+function concatBytes(prefijo, cuerpo) {
+  const salida = new Uint8Array(prefijo.length + cuerpo.length);
+  salida.set(prefijo);
+  salida.set(cuerpo, prefijo.length);
+  return salida;
+}
+
 /** Reconoce el juego por el envoltorio del fichero, sin llegar a interpretarlo. */
 function detectar(ficheros) {
   const uno = ficheros.game_data || ficheros.game_system || ficheros.game_header;
   if (!uno) return null;
-  const esPsmd = uno.length > PIE_PSMD_BYTES + 2 && uno[0] === 0x78
+  const tienePrefijoUS = (bytes) => bytes && bytes[0] === 0x17
+    && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0;
+  const esPsmd = !tienePrefijoUS(uno) && uno.length > PIE_PSMD_BYTES + 2 && uno[0] === 0x78
     && PIE_PSMD.every((b, i) => uno[uno.length - PIE_PSMD_BYTES + i] === b);
   return esPsmd ? 'psmd' : 'gti';
 }
@@ -284,8 +362,15 @@ function localizarBolsa(data, perfil, juego, desde) {
 async function cargar(juego, ficheros) {
   const perfil = PERFILES[juego];
   const streams = {};
+  const prefijos = {};
   for (const n of NOMBRES_FICHERO) {
-    if (ficheros[n]) streams[n] = await perfil.codec.abrir(ficheros[n]);
+    if (ficheros[n]) {
+      const prefijo = juego === 'gti' && ficheros[n][0] === 0x17
+        && ficheros[n][1] === 0 && ficheros[n][2] === 0 && ficheros[n][3] === 0
+        ? perfil.prefijoUS : 0;
+      prefijos[n] = prefijo;
+      streams[n] = await perfil.codec.abrir(ficheros[n].subarray(prefijo));
+    }
   }
   const necesarios = new Set([perfil.dinero.fichero]);
   for (const l of Object.values(perfil.listas)) necesarios.add(l.fichero);
@@ -309,15 +394,20 @@ async function cargar(juego, ficheros) {
     .sort((a, b) => (a[1].tras ? 1 : 0) - (b[1].tras ? 1 : 0));
   for (const [clave, def] of orden) {
     const stream = streams[def.fichero];
-    const situada = def.tras
-      ? { ...def, bit: localizarBolsa(stream, perfil, juego, listas[def.tras].fin) }
-      : def;
-    listas[clave] = leerLista(stream, perfil, juego, situada);
+    if (juego === 'gti' && clave === 'almacen' && prefijos[def.fichero]) {
+      listas[clave] = localizarAlmacenUS(stream, perfil, juego);
+    } else {
+      const situada = def.tras
+        ? { ...def, bit: localizarBolsa(stream, perfil, juego, listas[def.tras].fin) }
+        : def;
+      listas[clave] = leerLista(stream, perfil, juego, situada);
+    }
   }
   return {
-    juego, perfil, crudos: ficheros, streams, checksum, listas,
+    juego, perfil, crudos: ficheros, prefijos, streams, checksum, listas,
     money: readBits(streams[perfil.dinero.fichero], perfil.dinero.bit, perfil.dinero.bits),
-    plausible: Object.values(listas).every(coherente),
+    plausible: Object.values(listas).every((lista) => coherente(lista)
+      || (juego === 'gti' && lista === listas.bolsa && bolsaUSAValida(lista))),
   };
 }
 
@@ -329,8 +419,9 @@ async function cargar(juego, ficheros) {
  * Al insertar o quitar un registro, todo lo que va detrás se desplaza y el byte de
  * checksum se mueve con ello; como los registros miden múltiplos de 8 bits la fase
  * de L se conserva y el fichero crece o mengua un número entero de bytes. El
- * contenido de la cola no cambia, así que el checksum se ajusta por diferencia:
- * basta comparar el popcount de la parte reescrita antes y después.
+ * contenido de la cola no cambia. El checksum se ajusta por diferencia de las
+ * contribuciones de cada campo serializado; las transferencias de 8+ bits suman
+ * el valor de cada byte y los bits sueltos se suman individualmente.
  */
 function reconstruir(save, fichero, cambios) {
   const { juego, perfil } = save;
@@ -370,18 +461,24 @@ function reconstruir(save, fichero, cambios) {
     writeBits(out, perfil.dinero.bit, perfil.dinero.bits, cambios.money);
   }
 
-  // El checksum se compara sobre todo el fichero salvo sus propios 8 bits.
   const previo = save.checksum[fichero].byte;
-  const delta = popcountSinChecksum(out, nuevoL) - popcountSinChecksum(origen, L);
+  let delta = 0;
+  if (juego === 'gti') {
+    if (cambios.money !== undefined && perfil.dinero.fichero === fichero) {
+      delta += contribucionTransferencia(cambios.money, perfil.dinero.bits)
+        - contribucionTransferencia(save.money, perfil.dinero.bits);
+    }
+    for (const [clave, items] of Object.entries(cambios.listas || {})) {
+      if (perfil.listas[clave].fichero !== fichero) continue;
+      delta += deltaLista(save.listas[clave].items, items);
+    }
+  } else {
+    // PSMD's checksum is bitwise for all fields currently edited.
+    delta = popcountHasta(out, nuevoL) - popcountHasta(origen, L);
+  }
   const nuevo = (previo + delta) & 0xff;
   writeBits(out, nuevoL, 8, nuevo);
   return { bytes: out, checksum: { previo, nuevo, delta }, checksumPos: nuevoL };
-}
-
-function popcountSinChecksum(data, pos) {
-  let n = popcountHasta(data, data.length * 8);
-  for (let i = 0; i < 8; i++) n -= (data[(pos + i) >> 3] >> ((pos + i) & 7)) & 1;
-  return n;
 }
 
 /**
@@ -409,7 +506,10 @@ async function construir(save, cambios) {
     if (!save.crudos[n]) continue;
     if (!tocados.has(n)) { salida.push({ nombre: n, datos: save.crudos[n] }); continue; }
     const r = reconstruir(save, n, { money: cambios.money, listas: cambios.listas || {} });
-    salida.push({ nombre: n, datos: await perfil.codec.cerrar(r.bytes), checksum: r.checksum });
+    const prefijo = juegoPrefix(save, n) || (save.prefijos && save.prefijos[n]) || 0;
+    const cuerpo = await perfil.codec.cerrar(r.bytes);
+    const datos = prefijo ? concatBytes(save.crudos[n].subarray(0, prefijo), cuerpo) : cuerpo;
+    salida.push({ nombre: n, datos, checksum: r.checksum });
   }
   return salida;
 }
