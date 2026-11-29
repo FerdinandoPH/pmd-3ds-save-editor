@@ -149,6 +149,37 @@ function popcountHasta(data, n) {
   return c;
 }
 
+/** Checksum contribution of one integer transfer through FUN_004728B8. */
+function contribucionTransferencia(valor, bits) {
+  let suma = 0;
+  while (bits >= 8) {
+    suma += valor & 0xff;
+    valor = Math.floor(valor / 256);
+    bits -= 8;
+  }
+  while (bits-- > 0) {
+    suma += valor & 1;
+    valor = Math.floor(valor / 2);
+  }
+  return suma;
+}
+
+function contribucionItem(item) {
+  return contribucionTransferencia(item.id, 12)
+    + contribucionTransferencia(item.flags >>> 0, 32)
+    + contribucionTransferencia(item.quantity, 12)
+    + contribucionTransferencia(item.a, 8)
+    + contribucionTransferencia(item.b, 8);
+}
+
+function deltaLista(anterior, nuevo) {
+  let delta = contribucionTransferencia(nuevo.length, 32)
+    - contribucionTransferencia(anterior.length, 32);
+  for (const item of anterior) delta -= contribucionItem(item);
+  for (const item of nuevo) delta += contribucionItem(item);
+  return delta;
+}
+
 /** Posición del byte de checksum dentro de un fichero de guardado. */
 function checksumBit(data, perfil, fichero) {
   const fase = perfil.checksumFase[fichero];
@@ -388,8 +419,9 @@ async function cargar(juego, ficheros) {
  * Al insertar o quitar un registro, todo lo que va detrás se desplaza y el byte de
  * checksum se mueve con ello; como los registros miden múltiplos de 8 bits la fase
  * de L se conserva y el fichero crece o mengua un número entero de bytes. El
- * contenido de la cola no cambia, así que el checksum se ajusta por diferencia:
- * basta comparar el popcount de la parte reescrita antes y después.
+ * contenido de la cola no cambia. El checksum se ajusta por diferencia de las
+ * contribuciones de cada campo serializado; las transferencias de 8+ bits suman
+ * el valor de cada byte y los bits sueltos se suman individualmente.
  */
 function reconstruir(save, fichero, cambios) {
   const { juego, perfil } = save;
@@ -429,18 +461,24 @@ function reconstruir(save, fichero, cambios) {
     writeBits(out, perfil.dinero.bit, perfil.dinero.bits, cambios.money);
   }
 
-  // El checksum se compara sobre todo el fichero salvo sus propios 8 bits.
   const previo = save.checksum[fichero].byte;
-  const delta = popcountSinChecksum(out, nuevoL) - popcountSinChecksum(origen, L);
+  let delta = 0;
+  if (juego === 'gti') {
+    if (cambios.money !== undefined && perfil.dinero.fichero === fichero) {
+      delta += contribucionTransferencia(cambios.money, perfil.dinero.bits)
+        - contribucionTransferencia(save.money, perfil.dinero.bits);
+    }
+    for (const [clave, items] of Object.entries(cambios.listas || {})) {
+      if (perfil.listas[clave].fichero !== fichero) continue;
+      delta += deltaLista(save.listas[clave].items, items);
+    }
+  } else {
+    // PSMD's checksum is bitwise for all fields currently edited.
+    delta = popcountHasta(out, nuevoL) - popcountHasta(origen, L);
+  }
   const nuevo = (previo + delta) & 0xff;
   writeBits(out, nuevoL, 8, nuevo);
   return { bytes: out, checksum: { previo, nuevo, delta }, checksumPos: nuevoL };
-}
-
-function popcountSinChecksum(data, pos) {
-  let n = popcountHasta(data, data.length * 8);
-  for (let i = 0; i < 8; i++) n -= (data[(pos + i) >> 3] >> ((pos + i) & 7)) & 1;
-  return n;
 }
 
 /**
@@ -468,7 +506,7 @@ async function construir(save, cambios) {
     if (!save.crudos[n]) continue;
     if (!tocados.has(n)) { salida.push({ nombre: n, datos: save.crudos[n] }); continue; }
     const r = reconstruir(save, n, { money: cambios.money, listas: cambios.listas || {} });
-    const prefijo = juegoPrefix(save, n);
+    const prefijo = juegoPrefix(save, n) || (save.prefijos && save.prefijos[n]) || 0;
     const cuerpo = await perfil.codec.cerrar(r.bytes);
     const datos = prefijo ? concatBytes(save.crudos[n].subarray(0, prefijo), cuerpo) : cuerpo;
     salida.push({ nombre: n, datos, checksum: r.checksum });
