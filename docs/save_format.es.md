@@ -300,12 +300,14 @@ En `game_header` todo va bit a bit y por eso el acumulador coincide exactamente 
 el popcount. En `game_data` se mezclan ambos, así que **el checksum no se puede
 recalcular desde cero sin reimplementar el serializador completo**.
 
-Sí se puede actualizar **por diferencia**, y es exacto: los campos que interesan
-(dinero, id y cantidad de objeto) se transfieren bit a bit con `FUN_004728B8`, luego
+En la versión europea se puede actualizar **por diferencia**, usando la contribución
+conocida de la ruta de transferencia de cada campo. Las transferencias de 8 bits o
+más suman valores de bytes; los bits restantes suman 0 o 1, así que
 
-> checksum nuevo = checksum viejo + (bits a uno añadidos − bits a uno quitados)
+> checksum nuevo = checksum viejo + (nuevas contribuciones − contribuciones anteriores)
 
-Es lo que hace `web/saveformat.js`, y está verificado en el juego.
+Es lo que hace `web/saveformat.js` para la versión europea, y está verificado en el
+juego. La versión USA tiene una excepción de checksum por objeto, descrita en §5.7.
 
 ### Posición del checksum
 
@@ -424,8 +426,21 @@ cada juego, descargadas de Project Pokemon:
 
 La etiqueta del `game_header` es la misma en las dos regiones y en los dos juegos es
 anterior al lanzamiento japonés, así que no marca la compilación regional sino la
-versión del formato. Es coherente con lo observado: los desplazamientos, el registro
-de objeto y el checksum valen igual en ambas.
+versión del formato. Los nuevos ejemplos USA muestran una excepción del checksum
+según el objeto:
+
+| Edición | Checksum | Resultado en PMD |
+|---|---:|---|
+| Losa de Piedra (661), 88 → 92 | 110 → 114 (diferencia numérica +4) | aceptada |
+| Metal Lustroso (657), 1 → 2, regla por bits | 110 | aceptada |
+| Metal Lustroso (657), 1 → 2, regla numérica | 111 | rechazada |
+| Metal Lustroso (657), 1 → 7 / 8, regla por bits | 112 / 110 | aceptadas |
+| Metal Lustroso (657), 1 → 9, regla por bits | 111 | rechazada |
+
+El resto de los datos de objeto coincide con lo que escribe el editor. Estas
+pruebas confirman que Metal Lustroso (657) usa una contribución de checksum por
+bits en GTI USA y que su cantidad máxima almacenada es 8. El editor aplica ambas
+reglas. Los demás objetos comprobados conservan la contribución numérica.
 
 De la versión japonesa no se ha podido comprobar nada: no hay partidas en
 circulación. Si su formato cambiara, el editor lo rechazaría al no cuadrarle las

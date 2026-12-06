@@ -162,11 +162,14 @@ function campoCantidad(valor, alCambiar) {
   const inp = document.createElement('input');
   inp.type = 'number';
   inp.min = 0;
-  inp.max = PMD.MAX_QUANTITY;
-  inp.value = valor;
+  inp.max = PMD.maxQuantity(save.juego, item.id,
+                            !!(save.prefijos && save.prefijos.game_system));
+  inp.value = item.quantity;
   inp.style.width = '6rem';
   inp.addEventListener('change', () => {
-    const v = Math.max(0, Math.min(PMD.MAX_QUANTITY, Number(inp.value) | 0));
+    const max = PMD.maxQuantity(save.juego, item.id,
+                                !!(save.prefijos && save.prefijos.game_system));
+    const v = Math.max(0, Math.min(max, Number(inp.value) | 0));
     inp.value = v;
     alCambiar(v);
   });
@@ -199,7 +202,12 @@ function pintarTabla(tablaSel, lista, items, conCantidad, alCambiarNumero) {
     const tdN = document.createElement('td');
     tdN.textContent = i + 1;
     const tdObj = document.createElement('td');
-    tdObj.append(selectorObjeto(it.id, (v) => cambiarObjeto(it, v)));
+    let inputCantidad = null;
+    tdObj.append(selectorObjeto(it.id, (v) => {
+      cambiarObjeto(it, v);
+      if (inputCantidad) inputCantidad.max = PMD.maxQuantity(save.juego, it.id,
+        !!(save.prefijos && save.prefijos.game_system));
+    }));
     tr.append(tdN, tdObj);
     if (conCantidad) {
       const tdC = document.createElement('td');

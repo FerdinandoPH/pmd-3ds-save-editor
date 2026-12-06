@@ -9,14 +9,12 @@
 // un byte de checksum. Si no cuadra, el juego **borra la partida entera**, así que
 // actualizarlo no es opcional.
 //
-// Sobre el checksum: no es un popcount del fichero. El acumulador del juego suma el
-// *valor del byte* en las transferencias de 8 bits o más, y sólo suma bits sueltos
-// cuando la transferencia es bit a bit. Se mezclan ambos casos, así que no se puede
-// recalcular desde cero sin reimplementar todo el serializador. Lo que sí se puede,
-// y es exacto, es actualizarlo por diferencia: los campos que edita este editor
-// (dinero, id y cantidad de objeto) se transfieren bit a bit, luego basta sumar al
-// checksum existente la variación de bits a uno. Detalles en docs/save_format.md y
-// docs/save_format_psmd.md.
+// El checksum suma el valor de cada byte transferido en operaciones de 8+ bits,
+// pero suma bits individuales en rutas bit a bit. La contribución de cantidad es
+// específica del tipo de objeto en GTI USA: Lustrous Metal (657) usa la ruta bit
+// a bit; la lógica europea validada conserva la suma por transferencia.
+// Se ajusta por diferencia, preservando el resto de la suma original. Detalles en
+// docs/save_format.md y docs/save_format_psmd.md.
 //
 // Lo que cambia entre juegos vive en PERFILES; el resto del fichero es común.
 
@@ -26,6 +24,18 @@ const PMD = (function () {
 const NOMBRES_FICHERO = ['game_data', 'game_header', 'game_system'];
 const REGISTRO_BITS = 72;      // id 12 | flags 32 | cantidad 12 | a 8 | b 8
 const MAX_QUANTITY = 4095;     // el campo son 12 bits
+// Máximos confirmados en el almacén del GTI USA: Lustrous Metal (657), 8;
+// Well Water (674), 90.
+const MAX_QUANTITY_ITEM_US = { gti: { 657: 8, 674: 90 } };
+
+// En GTI USA, Lustrous Metal (657) suma los bits de la cantidad individualmente;
+// Losa de Piedra (661) y los demás ids comprobados suman el valor numérico.
+const QUANTITY_CHECKSUM_BITWISE_US = { gti: { 657: true } };
+
+function maxQuantity(juego, id, usa) {
+  const limits = usa && MAX_QUANTITY_ITEM_US[juego];
+  return (limits && limits[id]) || MAX_QUANTITY;
+}
 
 // Todos los registros del guardado real llevan estos valores en los campos que no
 // interpretamos. Una ranura nueva con ceros el juego la enseña como «Objeto
@@ -164,19 +174,29 @@ function contribucionTransferencia(valor, bits) {
   return suma;
 }
 
-function contribucionItem(item) {
+function popcountValor(valor, bits) {
+  let suma = 0;
+  for (let i = 0; i < bits; i++) suma += Math.floor(valor / 2 ** i) % 2;
+  return suma;
+}
+
+function contribucionItem(item, juego, usa) {
+  const cantidad = usa && QUANTITY_CHECKSUM_BITWISE_US[juego]
+    && QUANTITY_CHECKSUM_BITWISE_US[juego][item.id]
+    ? popcountValor(item.quantity, 12)
+    : contribucionTransferencia(item.quantity, 12);
   return contribucionTransferencia(item.id, 12)
     + contribucionTransferencia(item.flags >>> 0, 32)
-    + contribucionTransferencia(item.quantity, 12)
+    + cantidad
     + contribucionTransferencia(item.a, 8)
     + contribucionTransferencia(item.b, 8);
 }
 
-function deltaLista(anterior, nuevo) {
+function deltaLista(anterior, nuevo, juego, usa) {
   let delta = contribucionTransferencia(nuevo.length, 32)
     - contribucionTransferencia(anterior.length, 32);
-  for (const item of anterior) delta -= contribucionItem(item);
-  for (const item of nuevo) delta += contribucionItem(item);
+  for (const item of anterior) delta -= contribucionItem(item, juego, usa);
+  for (const item of nuevo) delta += contribucionItem(item, juego, usa);
   return delta;
 }
 
@@ -470,7 +490,8 @@ function reconstruir(save, fichero, cambios) {
     }
     for (const [clave, items] of Object.entries(cambios.listas || {})) {
       if (perfil.listas[clave].fichero !== fichero) continue;
-      delta += deltaLista(save.listas[clave].items, items);
+      delta += deltaLista(save.listas[clave].items, items, juego,
+                          !!save.prefijos[fichero]);
     }
   } else {
     // PSMD's checksum is bitwise for all fields currently edited.
@@ -487,6 +508,17 @@ function reconstruir(save, fichero, cambios) {
  */
 async function construir(save, cambios) {
   const { perfil } = save;
+  for (const [clave, items] of Object.entries(cambios.listas || {})) {
+    if (!perfil.listas[clave].conCantidad) continue;
+    for (const item of items) {
+      const fichero = perfil.listas[clave].fichero;
+      const max = maxQuantity(save.juego, item.id,
+                              !!(save.prefijos && save.prefijos[fichero]));
+      if (item.quantity > max) {
+        throw errorClave('cantidadMaxima', item.id, max);
+      }
+    }
+  }
   for (const [clave, items] of Object.entries(cambios.listas || {})) {
     const lista = save.listas[clave];
     if (items.length > lista.capacity) {
@@ -515,6 +547,7 @@ async function construir(save, cambios) {
 }
 
 return { PERFILES, NOMBRES_FICHERO, REGISTRO_BITS, MAX_QUANTITY, ITEM_FLAGS,
+         maxQuantity,
          nuevoItem, readBits, writeBits, copyBits, popcountHasta, checksumBit,
          bitsDeRegistro, bitsDeLista, leerLista, escribirItems,
          firmados, localizarBolsa, detectar, cargar, construir, reconstruir };

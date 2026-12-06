@@ -115,7 +115,7 @@ Practical points:
 
 Consequence for the editor: the serializer need not be reimplemented. It is enough
 to update the checksum **by difference** from the value the file already carried
-(see 5.3), because the editable fields are transferred bit by bit.
+(see 5.3 and the USA exception in 5.7), using each edited field's transfer path.
 
 ## 5. Structure of `game_data`
 
@@ -303,12 +303,14 @@ accumulator matches the popcount exactly. In `game_data` the two paths mix, so *
 checksum cannot be recomputed from scratch without reimplementing the whole
 serializer**.
 
-It can be updated **by difference**, and exactly so: the fields that matter (money,
-item id and quantity) are transferred bit by bit through `FUN_004728B8`, hence
+For the European build it can be updated **by difference**, using the known
+contribution of each edited field's transfer path. Transfers of 8 or more bits add
+byte values; the remaining bitwise transfers add 0 or 1, hence
 
-> new checksum = old checksum + (set bits added − set bits removed)
+> new checksum = old checksum + (new field contributions − old field contributions)
 
-That is what `web/saveformat.js` does, and it is verified in-game.
+That is what `web/saveformat.js` does for the European build, and it is verified
+in-game. The USA build has an item-specific exception described in §5.7.
 
 ### Position of the checksum
 
@@ -427,8 +429,21 @@ downloaded from Project Pokemon:
 
 The `game_header` tag is the same in both regions and, in both games, predates the
 Japanese release, so it marks the format version rather than the regional build.
-That is consistent with what was observed: the offsets, the item record and the
-checksum hold in both.
+That is consistent with what was observed: the offsets and item record hold in
+both. New USA inventory fixtures show an item-specific checksum exception:
+
+| Edit | Checksum | PMD result |
+|---|---:|---|
+| Stone Slab (661), 88 → 92 | 110 → 114 (numeric delta +4) | accepted |
+| Lustrous Metal (657), 1 → 2, bit-count rule | 110 | accepted |
+| Lustrous Metal (657), 1 → 2, numeric rule | 111 | rejected |
+| Lustrous Metal (657), 1 → 7 / 8, bit-count rule | 112 / 110 | accepted |
+| Lustrous Metal (657), 1 → 9, bit-count rule | 111 | rejected |
+
+The saved item data is otherwise what the editor writes. These tests confirm that
+USA GTI Lustrous Metal (657) uses a bit-count checksum contribution and has a
+maximum stored quantity of 8. The editor applies both rules. Other tested items
+retain the numeric transfer contribution.
 
 Nothing could be checked about the Japanese version: no saves are in circulation.
 If its format differed, the editor would reject it because the item lists would not
