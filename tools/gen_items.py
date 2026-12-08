@@ -183,8 +183,11 @@ def main():
     print()
     print("// Objetos cuyo registro en el guardado lleva 16 bits de mas.")
     print("// En Supermisterioso son los Brazales: guardan los Iristales engarzados.")
-    print("const ITEM_EXTRA_BITS = { gti: {}, psmd: %s };"
-          % json.dumps({str(i): 16 for i in brazales_psmd()}))
+    print("// En Portales al Infinito, los Cofres (ids 302-337) llevan 32 bits de mas:")
+    print("// el objeto que guardan dentro.")
+    print("const ITEM_EXTRA_BITS = { gti: %s, psmd: %s };"
+          % (json.dumps({str(i): 32 for i in range(302, 338)}),
+             json.dumps({str(i): 16 for i in brazales_psmd()})))
     return 0
 
 
