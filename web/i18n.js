@@ -80,6 +80,23 @@ const TEXTOS = {
     ranuras: '{0} de {1} ranuras ocupadas.',
     entradas: '{0} de {1} entradas.',
     sinNombre: 'objeto {0}',
+    navInventario: 'Inventario',
+    navMovimientos: 'Movimientos',
+    notaMovimientos: 'Sólo para Portales al Infinito. Precisión 101 significa que no ' +
+                     'falla nunca. Debajo de cada casilla, el valor de base. Los cambios ' +
+                     'de la página de inventario no pasan aquí: descarga allí y carga ' +
+                     'aquí ese ZIP.',
+    buscar: 'Buscar',
+    soloCambiados: 'Sólo los mejorados o editados',
+    columnaMovimiento: 'Movimiento',
+    columnaPotencia: 'Potencia',
+    columnaPrecision: 'Precisión',
+    valorBase: 'base {0}',
+    movimientosVistos: '{0} movimientos a la vista, {1} editados.',
+    soloGti: 'Los movimientos sólo se pueden editar en Portales al Infinito.',
+    sinMovimientos: 'No se encontró la tabla de movimientos. No se edita nada.',
+    movimientoInvalido: 'Valor no válido en el movimiento {0}.',
+    sinNombreMovimiento: 'movimiento {0}',
   },
 
   en: {
@@ -152,6 +169,23 @@ const TEXTOS = {
     ranuras: '{0} of {1} slots used.',
     entradas: '{0} of {1} entries.',
     sinNombre: 'item {0}',
+    navInventario: 'Inventory',
+    navMovimientos: 'Moves',
+    notaMovimientos: 'Gates to Infinity only. Accuracy 101 means the move never misses. ' +
+                     'The base value is shown under each box. Edits made on the ' +
+                     'inventory page do not carry over: download there, then load that ' +
+                     'ZIP here.',
+    buscar: 'Search',
+    soloCambiados: 'Only boosted or edited moves',
+    columnaMovimiento: 'Move',
+    columnaPotencia: 'Power',
+    columnaPrecision: 'Accuracy',
+    valorBase: 'base {0}',
+    movimientosVistos: '{0} moves shown, {1} edited.',
+    soloGti: 'Moves can only be edited in Gates to Infinity saves.',
+    sinMovimientos: 'The move table could not be found. Nothing will be edited.',
+    movimientoInvalido: 'Invalid value for move {0}.',
+    sinNombreMovimiento: 'move {0}',
   },
 };
 

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="titulo">Editor de guardado — Pokémon Mundo Misterioso (3DS)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="fila-cabecera">
+    <div>
+      <h1 data-i18n="cabecera">Editor de guardado</h1>
+      <p class="sub" data-i18n="subtitulo">Pokémon Mundo Misterioso para Nintendo 3DS</p>
+    </div>
+    <p class="campo-idioma">
+      <label for="idioma" data-i18n="etiquetaIdioma">Idioma</label>
+      <select id="idioma"></select>
+    </p>
+  </div>
+</header>
+
+<nav class="paginas">
+  <a href="index.html" data-i18n="navInventario">Inventario</a>
+  <span aria-current="page" data-i18n="navMovimientos">Movimientos</span>
+</nav>
+
+<div class="warn" role="alert">
+  <strong data-i18n="avisoFuerte">Haz una copia de seguridad de tu partida antes de sustituir nada.</strong>
+  <span data-i18n="aviso">Si el guardado no le cuadra al juego, la partida se pierde.</span>
+</div>
+
+<section id="paso-cargar">
+  <h2 data-i18n="pasoCargar">1. Carga la partida</h2>
+  <p data-i18n="explicaCargar"></p>
+  <div id="zona" class="drop">
+    <input type="file" id="ficheros" multiple>
+    <p class="hint" data-i18n="soltarAqui">o suelta los ficheros aquí</p>
+  </div>
+  <p id="estado-carga" class="estado"></p>
+</section>
+
+<section id="paso-editar" hidden>
+  <h2 data-i18n="pasoEditar">2. Edita</h2>
+  <p class="nota" data-i18n="notaMovimientos"></p>
+  <div class="campo">
+    <label for="buscar" data-i18n="buscar">Buscar</label>
+    <input type="search" id="buscar">
+    <label class="casilla"><input type="checkbox" id="solo-cambiados" checked>
+      <span data-i18n="soloCambiados"></span></label>
+  </div>
+  <p class="nota" id="movimientos-info"></p>
+  <table id="movimientos">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th data-i18n="columnaMovimiento">Movimiento</th>
+        <th data-i18n="columnaPotencia">Potencia</th>
+        <th data-i18n="columnaPrecision">Precisión</th>
+        <th>PP</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<section id="paso-descargar" hidden>
+  <h2 data-i18n="pasoDescargar">3. Descarga</h2>
+  <p data-i18n="explicaDescargar"></p>
+  <button id="descargar" data-i18n="botonDescargar">Descargar partida modificada (ZIP)</button>
+  <p id="estado-descarga" class="estado"></p>
+</section>
+
+<footer>
+  <p data-i18n="pie"></p>
+</footer>
+
+<script src="items.js"></script>
+<script src="moves.js"></script>
+<script src="i18n.js"></script>
+<script src="zip.js"></script>
+<script src="saveformat.js"></script>
+<script src="common.js"></script>
+<script src="moves-page.js"></script>
+</body>
+</html>

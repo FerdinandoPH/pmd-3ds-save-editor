@@ -91,6 +91,11 @@ const PERFILES = {
     banco: { fichero: 'game_system', tras: 'almacen', bits: 32 },
     checksum: { game_data: 'cola', game_system: 'popcount', game_header: 'popcount' },
     checksumFase: { game_data: 2, game_system: 4, game_header: 2 },
+    // Tabla de movimientos: un registro de 48 bits por id (el 0 está vacío). Su
+    // posición depende de lo que haya delante, así que se localiza al cargar.
+    // Van tres tablas seguidas; la primera es la que cambia al entrenar y las
+    // otras parecen guardar los valores de base.
+    movimientos: { fichero: 'game_data', total: 559, salto: 33408 },
   },
   psmd: {
     nombre: 'Mundo Megamisterioso',
@@ -262,6 +267,71 @@ function escribirItems(data, juego, inicio, items) {
   return p;
 }
 
+// --- movimientos --------------------------------------------------------------
+
+const MOVIMIENTO_BITS = 48;    // ? 12 | potencia 8 | precisión 8 | PP 8 | ? 12
+const CAMPOS_MOVIMIENTO = {
+  power:    { bit: 12, min: 0, max: 99 },
+  accuracy: { bit: 20, min: 1, max: 101 },   // 101: no falla nunca
+  pp:       { bit: 28, min: 1, max: 99 },
+};
+
+/** ¿Hay en `base` una tabla de movimientos? Descarta al primer registro raro. */
+function esTablaDeMovimientos(data, base, total) {
+  if (base < 0 || base + (total + 1) * MOVIMIENTO_BITS > data.length * 8) return false;
+  if (readBits(data, base, 24) || readBits(data, base + 24, 24)) return false;
+  for (let i = 1; i <= total; i++) {
+    const p = base + i * MOVIMIENTO_BITS;
+    const pp = readBits(data, p + 28, 8);
+    if (pp < 1 || pp > 127 || readBits(data, p + 20, 8) > 101
+        || readBits(data, p + 8, 4) !== 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Lee la tabla de movimientos. Devuelve null si no aparece exactamente una terna
+ * de tablas: mejor no editar nada que escribir donde no es.
+ */
+function leerMovimientos(data, def) {
+  const { total, salto } = def;
+  const bases = [];
+  const tope = data.length * 8 - 2 * salto - (total + 1) * MOVIMIENTO_BITS;
+  for (let base = 0; base <= tope; base++) {
+    if (esTablaDeMovimientos(data, base, total)
+        && esTablaDeMovimientos(data, base + salto, total)
+        && esTablaDeMovimientos(data, base + 2 * salto, total)) bases.push(base);
+  }
+  if (bases.length !== 1) return null;
+
+  const leer = (p) => {
+    const m = {};
+    for (const [campo, { bit }] of Object.entries(CAMPOS_MOVIMIENTO)) {
+      m[campo] = readBits(data, p + bit, 8);
+    }
+    return m;
+  };
+  const lista = [];
+  for (let id = 1; id <= total; id++) {
+    const p = bases[0] + id * MOVIMIENTO_BITS;
+    const actual = leer(p);
+    if (!actual.accuracy) continue;      // ids sin datos
+    lista.push({ id, ...actual, base: leer(p + salto) });
+  }
+  return { bit: bases[0], lista };
+}
+
+/** `cambios` es [{ id, power?, accuracy?, pp? }]. */
+function escribirMovimientos(data, base, cambios) {
+  for (const cambio of cambios) {
+    for (const [campo, { bit }] of Object.entries(CAMPOS_MOVIMIENTO)) {
+      if (cambio[campo] !== undefined) {
+        writeBits(data, base + cambio.id * MOVIMIENTO_BITS + bit, 8, cambio[campo]);
+      }
+    }
+  }
+}
+
 // --- carga --------------------------------------------------------------------
 
 function errorClave(clave, ...datos) {
@@ -405,6 +475,11 @@ function reconstruir(save, fichero, cambios) {
   let nuevoL = L;
   const fines = {};        // dónde acaba cada lista ya reescrita
 
+	// Antes que las listas: si una cambia de tamaño, la tabla se desplaza con ella.
+	if (cambios.movimientos && perfil.movimientos.fichero === fichero) {
+		escribirMovimientos(out, save.movimientos.bit, cambios.movimientos);
+	}
+
   for (const { clave, lista, items } of afectadas) {
     const finViejo = lista.fin;
     const anchoNuevo = bitsDeLista(juego, items);
@@ -461,13 +536,24 @@ async function construir(save, cambios) {
   for (const clave of Object.keys(cambios.listas || {})) {
     tocados.add(perfil.listas[clave].fichero);
   }
+  const movimientos = (cambios.movimientos || []).length ? cambios.movimientos : null;
+  if (movimientos) {
+    for (const m of movimientos) {
+      const existe = save.movimientos && save.movimientos.lista.some((x) => x.id === m.id);
+      const valido = Object.entries(CAMPOS_MOVIMIENTO).every(([campo, { min, max }]) =>
+        m[campo] === undefined
+        || (Number.isInteger(m[campo]) && m[campo] >= min && m[campo] <= max));
+      if (!existe || !valido) throw errorClave('movimientoInvalido', m.id);
+    }
+    tocados.add(perfil.movimientos.fichero);
+  }
 
   const salida = [];
   for (const n of NOMBRES_FICHERO) {
     if (!save.crudos[n]) continue;
     if (!tocados.has(n)) { salida.push({ nombre: n, datos: save.crudos[n] }); continue; }
     const r = reconstruir(save, n, { money: cambios.money, bank: cambios.bank,
-                                     listas: cambios.listas || {} });
+                                     listas: cambios.listas || {}, movimientos });
     salida.push({ nombre: n, datos: await perfil.codec.cerrar(r.bytes), checksum: r.checksum });
   }
   return salida;
@@ -476,5 +562,6 @@ async function construir(save, cambios) {
 return { PERFILES, NOMBRES_FICHERO, REGISTRO_BITS, MAX_QUANTITY, ITEM_FLAGS,
          nuevoItem, readBits, writeBits, copyBits, popcountHasta, checksumBit,
          bitsDeRegistro, bitsDeLista, leerLista, escribirItems,
+         CAMPOS_MOVIMIENTO, leerMovimientos,
          firmados, localizarBolsa, detectar, cargar, construir, reconstruir };
 })();
