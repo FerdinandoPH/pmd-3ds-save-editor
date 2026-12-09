@@ -146,12 +146,34 @@ function popcountHasta(data, n) {
   return c;
 }
 
-/** Posición del byte de checksum dentro de un fichero de guardado. */
+/**
+ * Posición del byte de checksum dentro de un fichero de guardado.
+ *
+ * El fichero mide ceil((L + 8) / 8) bytes, así que L cae en una ventana de 8
+ * posiciones. La fase de perfil (L mod 8) sirve de primera opción, pero no es
+ * constante en todas las partidas: algo de longitud variable no es múltiplo de 8
+ * bits. Por eso se descartan los L que dejarían un bit a uno en el relleno de
+ * detrás del checksum. Si la fase del perfil sobrevive se usa tal cual, que es lo
+ * que ya funcionaba; si no, se elige el único L cuyo byte coincide con el popcount.
+ */
 function checksumBit(data, perfil, fichero) {
   const fase = perfil.checksumFase[fichero];
   if (fase === undefined) throw new Error('fichero desconocido: ' + fichero);
-  const tope = data.length * 8 - 8;             // mayor posición posible
-  return tope - (((tope - fase) % 8) + 8) % 8;  // el mayor L <= tope con L ≡ fase
+  const bits = data.length * 8;
+  const tope = bits - 8;                        // mayor posición posible
+  let ultimo = bits - 1;                        // último bit a uno del fichero
+  while (ultimo >= 0 && !((data[ultimo >> 3] >> (ultimo & 7)) & 1)) ultimo--;
+  const minimo = Math.max(tope - 7, ultimo - 7);  // el checksum debe cubrir ese bit
+
+  const porFase = tope - (((tope - fase) % 8) + 8) % 8;  // mayor L <= tope con L ≡ fase
+  if (porFase >= minimo) return porFase;
+
+  const aciertos = [];
+  for (let L = minimo; L <= tope; L++) {
+    if (readBits(data, L, 8) === (popcountHasta(data, L) & 0xff)) aciertos.push(L);
+  }
+  if (aciertos.length === 1) return aciertos[0];
+  throw errorClave('sinChecksum', fichero);
 }
 
 // --- listas de objetos --------------------------------------------------------

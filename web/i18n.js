@@ -58,6 +58,8 @@ const TEXTOS = {
     faltaFichero: 'Falta {0}, y hace falta para esta partida.',
     sinBolsa: 'No se encontró la bolsa dentro del guardado. Puede ser una versión ' +
               'del juego que este editor no conoce.',
+    sinChecksum: 'No se pudo situar el checksum de {0}. Puede ser una versión ' +
+                 'del juego que este editor no conoce.',
     ignorados: 'Ignorado: {0}, que no se llama como un fichero de guardado.',
     zipIlegible: 'No se pudo abrir el ZIP {0}: {1}',
     noSeInterpreta: 'No se pudo leer el guardado: {0}',
@@ -126,6 +128,8 @@ const TEXTOS = {
     faltaFichero: '{0} is missing, and this save needs it.',
     sinBolsa: 'The bag could not be found inside the save. This may be a version ' +
               'of the game the editor does not know about.',
+    sinChecksum: 'The checksum of {0} could not be located. This may be a version ' +
+                 'of the game the editor does not know about.',
     ignorados: 'Ignored: {0} — not named like a save file.',
     zipIlegible: 'The ZIP {0} could not be opened: {1}',
     noSeInterpreta: 'The save could not be read: {0}',
