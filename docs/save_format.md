@@ -508,3 +508,7 @@ record per move id (main-series numbering, 1–559; record 0 is zero):
 The first table is the one training changes; the other two appear to hold base
 values (inferred). The offset depends on what precedes it, so it is located by
 shape. The checksum updates by bit difference, as for items.
+
+Two-turn moves show power 0 and accuracy 101 in their own record. Dig's power and
+accuracy are in record 564 (matched against in-game values); its PP stays in
+record 91. Fly's are in record 569 (found by boosting its accuracy and diffing two saves). Solar Beam and Bounce are not mapped yet.

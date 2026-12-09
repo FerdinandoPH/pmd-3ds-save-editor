@@ -509,3 +509,7 @@ La primera tabla es la que cambia al entrenar; las otras dos parecen guardar los
 valores de base (inferido). La posición depende de lo que haya delante, así que se
 localiza por su forma. El checksum se actualiza por diferencia de bits, como en los
 objetos.
+
+Los movimientos de dos turnos tienen potencia 0 y precisión 101 en su registro. La
+potencia y la precisión de Excavar están en el registro 564 (cotejado con el
+juego); sus PP siguen en el 91. Las de Vuelo, en el 569 (hallado mejorando su precisión y comparando dos partidas). Rayo Solar y Bote aún sin localizar.

@@ -83,6 +83,13 @@ function campo(m, c, alCambiar) {
   });
   const base = document.createElement('small');
   base.textContent = t('valorBase', m.base[c]);
+  if (m.fijos && m.fijos.includes(c)) {
+    // El 0 / 101 guardado aquí no es el del golpe: mejor no enseñarlo.
+    inp.type = 'text';
+    inp.value = '—';
+    inp.disabled = true;
+    base.textContent = t('sinLocalizar');
+  }
   const td = document.createElement('td');
   td.append(inp, base);
   return td;

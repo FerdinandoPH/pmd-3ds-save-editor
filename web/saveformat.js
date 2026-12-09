@@ -95,7 +95,14 @@ const PERFILES = {
     // posición depende de lo que haya delante, así que se localiza al cargar.
     // Van tres tablas seguidas; la primera es la que cambia al entrenar y las
     // otras parecen guardar los valores de base.
-    movimientos: { fichero: 'game_data', total: 559, salto: 33408 },
+    movimientos: {
+      fichero: 'game_data', total: 559, salto: 33408,
+      // Movimientos de dos turnos: su registro sólo vale para los PP, y potencia y
+      // precisión del golpe van en otro, pasado el último id. Confirmados: Excavar, Vuelo.
+      golpe: { 91: 564, 19: 569 },
+      // Los de golpe aún sin localizar (Rayo Solar, Bote).
+      sinGolpe: [76, 340],
+    },
   },
   psmd: {
     nombre: 'Mundo Megamisterioso',
@@ -316,17 +323,27 @@ function leerMovimientos(data, def) {
     const p = bases[0] + id * MOVIMIENTO_BITS;
     const actual = leer(p);
     if (!actual.accuracy) continue;      // ids sin datos
-    lista.push({ id, ...actual, base: leer(p + salto) });
+    const m = { id, ...actual, base: leer(p + salto) };
+    if (def.golpe[id]) {
+      const g = bases[0] + def.golpe[id] * MOVIMIENTO_BITS;
+      const { power, accuracy } = leer(g);
+      const base = leer(g + salto);
+      Object.assign(m, { power, accuracy });
+      Object.assign(m.base, { power: base.power, accuracy: base.accuracy });
+    }
+    if (def.sinGolpe.includes(id)) m.fijos = ['power', 'accuracy'];
+    lista.push(m);
   }
   return { bit: bases[0], lista };
 }
 
 /** `cambios` es [{ id, power?, accuracy?, pp? }]. */
-function escribirMovimientos(data, base, cambios) {
+function escribirMovimientos(data, base, cambios, def) {
   for (const cambio of cambios) {
     for (const [campo, { bit }] of Object.entries(CAMPOS_MOVIMIENTO)) {
       if (cambio[campo] !== undefined) {
-        writeBits(data, base + cambio.id * MOVIMIENTO_BITS + bit, 8, cambio[campo]);
+        const id = (campo !== 'pp' && def.golpe[cambio.id]) || cambio.id;
+        writeBits(data, base + id * MOVIMIENTO_BITS + bit, 8, cambio[campo]);
       }
     }
   }
@@ -475,10 +492,10 @@ function reconstruir(save, fichero, cambios) {
   let nuevoL = L;
   const fines = {};        // dónde acaba cada lista ya reescrita
 
-	// Antes que las listas: si una cambia de tamaño, la tabla se desplaza con ella.
-	if (cambios.movimientos && perfil.movimientos.fichero === fichero) {
-		escribirMovimientos(out, save.movimientos.bit, cambios.movimientos);
-	}
+  // Antes que las listas: si una cambia de tamaño, la tabla se desplaza con ella.
+  if (cambios.movimientos && perfil.movimientos.fichero === fichero) {
+    escribirMovimientos(out, save.movimientos.bit, cambios.movimientos, perfil.movimientos);
+  }
 
   for (const { clave, lista, items } of afectadas) {
     const finViejo = lista.fin;
@@ -539,7 +556,9 @@ async function construir(save, cambios) {
   const movimientos = (cambios.movimientos || []).length ? cambios.movimientos : null;
   if (movimientos) {
     for (const m of movimientos) {
-      const existe = save.movimientos && save.movimientos.lista.some((x) => x.id === m.id);
+      const existe = save.movimientos && save.movimientos.lista.find((x) => x.id === m.id);
+      const fijos = (existe && existe.fijos) || [];
+      if (fijos.some((campo) => m[campo] !== undefined)) throw errorClave('movimientoInvalido', m.id);
       const valido = Object.entries(CAMPOS_MOVIMIENTO).every(([campo, { min, max }]) =>
         m[campo] === undefined
         || (Number.isInteger(m[campo]) && m[campo] >= min && m[campo] <= max));
