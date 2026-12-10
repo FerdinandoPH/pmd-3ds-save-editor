@@ -87,6 +87,8 @@ const PERFILES = {
       almacen: { fichero: 'game_system', bit: 942,  conCantidad: true },
     },
     checksumFase: { game_data: 2, game_system: 4, game_header: 2 },
+    // game_data acaba en 4 parejas de 32+32 bits pequeñas: sirven para alinear L.
+    checksumCola: { game_data: true },
   },
   psmd: {
     nombre: 'Mundo Megamisterioso',
@@ -146,12 +148,64 @@ function popcountHasta(data, n) {
   return c;
 }
 
-/** Posición del byte de checksum dentro de un fichero de guardado. */
+/**
+ * Posición del byte de checksum dentro de un fichero de guardado.
+ *
+ * El fichero mide ceil((L + 8) / 8) bytes, así que L cae en una ventana de 8
+ * posiciones. La fase de perfil (L mod 8) sirve de primera opción, pero no es
+ * constante en todas las partidas: algo de longitud variable no es múltiplo de 8
+ * bits. Se descartan los L que dejarían un bit a uno en el relleno de detrás del
+ * checksum, y entre los que quedan:
+ *  1. si el perfil lo pide (`checksumCola`), se mira la cola del stream, que son
+ *     palabras de 32 bits pequeñas (ver `colaAlineada`);
+ *  2. si no, vale la fase del perfil, siempre que sobreviva;
+ *  3. y si no, el único L cuyo byte coincide con el popcount.
+ */
 function checksumBit(data, perfil, fichero) {
   const fase = perfil.checksumFase[fichero];
   if (fase === undefined) throw new Error('fichero desconocido: ' + fichero);
-  const tope = data.length * 8 - 8;             // mayor posición posible
-  return tope - (((tope - fase) % 8) + 8) % 8;  // el mayor L <= tope con L ≡ fase
+  const bits = data.length * 8;
+  const tope = bits - 8;                        // mayor posición posible
+  let ultimo = bits - 1;                        // último bit a uno del fichero
+  while (ultimo >= 0 && !((data[ultimo >> 3] >> (ultimo & 7)) & 1)) ultimo--;
+  const minimo = Math.max(tope - 7, ultimo - 7);  // el checksum debe cubrir ese bit
+
+  if (perfil.checksumCola && perfil.checksumCola[fichero]) {
+    const L = colaAlineada(data, minimo, tope);
+    if (L !== null) return L;
+  }
+
+  const porFase = tope - (((tope - fase) % 8) + 8) % 8;  // mayor L <= tope con L ≡ fase
+  if (porFase >= minimo) return porFase;
+
+  const aciertos = [];
+  for (let L = minimo; L <= tope; L++) {
+    if (readBits(data, L, 8) === (popcountHasta(data, L) & 0xff)) aciertos.push(L);
+  }
+  if (aciertos.length === 1) return aciertos[0];
+  throw errorClave('sinChecksum', fichero);
+}
+
+/**
+ * El stream de `game_data` de Gates acaba en 4 parejas de (32 + 32) bits, justo
+ * antes del checksum. Son números pequeños (en las partidas vistas, (n, 1) y una
+ * pareja a cero). Leídas con la rejilla corrida a la derecha, cada palabra se
+ * lleva el bit bajo de la siguiente en su bit alto y sale enorme; corridas a la
+ * izquierda, salen duplicadas pero pequeñas. La rejilla buena es, pues, la más a la
+ * derecha en la que las 8 palabras son pequeñas. Si ninguna rejilla de la ventana
+ * es descartable la cola no informa, y se devuelve null.
+ */
+function colaAlineada(data, minimo, tope) {
+  const pequena = (L) => {
+    for (let i = 1; i <= 8; i++) {
+      if (L - 32 * i < 0 || readBits(data, L - 32 * i, 32) >= 2 ** 24) return false;
+    }
+    return true;
+  };
+  for (let L = tope; L >= minimo; L--) {
+    if (pequena(L)) return L === tope ? null : L;
+  }
+  return null;
 }
 
 // --- listas de objetos --------------------------------------------------------
