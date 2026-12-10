@@ -166,7 +166,7 @@ Los tres primeros campos de `game_data` quedan así:
 | 0 | 0 | 8 | 0 |
 | 8 | 1–4 | 32 | 3 |
 | 40 | **5–8** | 32 | **dinero en mano** = 232 |
-| 72 | 9–12 | 32 | 0 (candidato a dinero del banco) |
+| 72 | 9–12 | 32 | 0 (no es el dinero del banco: ese está en `game_system`, ver 5.5) |
 | 104 | 13–16 | 32 | 0 |
 | 136 | 17–20 | 32 | 0 |
 
@@ -288,9 +288,9 @@ Verificado con el depurador sobre `game_header`: parando en `0x0044FCC4` y leyen
 objeto stream sale `bits consumidos = 506` y `acumulador = 101`; en el fichero, el
 byte del bit 506 vale 101 y el popcount de los 506 bits anteriores es 101. Cuadra.
 
-Ojo: `L` **no** coincide con el final del fichero. En `game_header` el fichero son 65
-bytes para 506+8 bits, pero en `game_data` el fichero (43836 bytes) es bastante mayor
-que el stream, con datos por detrás que quedan fuera del checksum.
+Ojo: `L` **no** siempre coincide con el final del fichero. El juego no recorta el
+fichero al guardar: si el stream nuevo es más corto que el anterior, detrás del
+checksum se quedan los restos del guardado viejo (ver más abajo).
 
 ### El acumulador no es un popcount puro
 
@@ -322,13 +322,38 @@ Cuidado: **no vale extrapolar `L = tamaño_en_bits − 14`**. Encaja en `game_he
 `game_data` pero no en `game_system`, y dar por buena esa regla hizo que el juego
 rechazara un guardado editado.
 
-La regla correcta tiene dos partes. El fichero mide `ceil((L + 8) / 8)` bytes, lo que
-deja `L` en una ventana de 8 posiciones; y **`L mod 8` es constante por fichero**,
-porque todo lo de longitud variable son registros de 72 bits y cabeceras de 64, ambos
-múltiplos de 8. Con las dos cosas, `L` queda determinado:
+La regla que se usó hasta que aparecieron las partidas americanas era: el fichero mide
+`ceil((L + 8) / 8)` bytes, lo que deja `L` en una ventana de 8 posiciones, y
+`L mod 8` es constante por fichero (fase 2 para `game_data` y `game_header`, 4 para
+`game_system`). **Las dos mitades son falsas en general**, y un editor que las sigue
+hace que el juego borre la partida:
 
-> `L` = el mayor valor ≤ `tamaño_en_bits − 8` que cumple `L ≡ fase (mod 8)`,
-> con fase 2 para `game_data` y `game_header`, y 4 para `game_system`.
+- **La fase no es constante.** En una partida americana recién empezada `game_data`
+  tiene fase 6 y `game_system` fase 0; en una americana de postgame, fase 4 y 2. Algo
+  de longitud variable no mide un múltiplo de 8 bits.
+- **El fichero puede ser más largo que el stream.** En la partida americana de
+  postgame, el stream de `game_data` acaba en el bit 358332 y el fichero sigue ~550
+  bits más: el final de un guardado anterior más largo, con la misma estructura (el
+  juego no recorta). Son 7 bytes de más para la ventana, así que ninguna de sus
+  posiciones sirve: se probaron las 8 en el juego y las rechazó todas.
+
+Lo que hace ahora el editor (`checksumBit` en `web/saveformat.js`):
+
+- **`game_system` y `game_header`: por popcount.** Ahí todo se transfiere bit a bit,
+  así que el checksum *es* el popcount de los bits `0..L−1`. En todas las partidas
+  vistas coincide en una sola posición de la ventana final. No sirve para buscar más
+  atrás: en un fichero largo, uno de cada 256 bits coincide por casualidad.
+- **`game_data`: por la forma de su cola.** El stream acaba en tres parejas de 32+32
+  bits `(n, 1)` y una `(0, 0)`, y después el checksum. El editor toma la **primera**
+  posición con esa forma después del final de la bolsa: lo que haya más allá son
+  restos de un guardado anterior, que acababa igual. En la partida de postgame la
+  forma aparece dos veces (358332 y 358877) y la buena es la primera.
+- Si no encuentra el checksum, el editor se niega a editar: escribirlo en otro sitio
+  hace que el juego borre la partida.
+
+Verificado en el juego sobre la partida europea, sobre una americana recién empezada
+y sobre la americana de postgame (sección 5.7), con el mensaje de partida dañada como
+oráculo.
 
 ### Cómo probar un guardado sin tocar un botón
 
@@ -373,17 +398,31 @@ Para llevar cinco Semillas Cura en la bolsa hacen falta cinco ranuras.
 Verificado en el juego: con el editor se pusieron las cuatro entradas del baúl a 7 y
 el dinero a 24 680; el juego aceptó el guardado y mostró exactamente eso.
 
+## 5.5 El dinero del banco
+
+Está en **`game_system`, justo detrás de la lista del baúl**: 32 bits en el bit donde
+acaba el baúl (`942 + 64 + 72 · entradas`). Así que se mueve con el baúl, y el editor
+lo escribe después de reescribir la lista.
+
+Localizado comparando dos guardados seguidos de la misma partida, antes y después de
+sacar 9999 del banco en el juego: los 32 bits del bit 10078 pasaron de 52520 a 42521,
+y el dinero en mano de 0 a 9999. El baúl tenía 126 entradas:
+942 + 64 + 126 · 72 = 10078. Cuadra también en las demás partidas: 153 en la
+europea, 60684 en la americana de postgame.
+
 ## 5.6 Añadir y quitar ranuras
 
 Cambiar el número de elementos de un contenedor cambia la longitud del stream: hay que
 desplazar a nivel de bit todo lo que va detrás de la lista y recolocar el byte de
-checksum. Como el registro son 72 bits (múltiplo de 8), la fase de `L` se conserva y el
-fichero crece o mengua **9 bytes por ranura**.
+checksum. El registro normal son 72 bits, así que el stream crece o mengua **9 bytes
+por ranura** (13 en un cofre, que lleva 32 bits más: el objeto de dentro).
 
 El checksum se sigue ajustando por diferencia, porque la cola desplazada mantiene su
-contenido: basta comparar el popcount de la parte reescrita (cabecera + registros)
-antes y después. Lo implementa `buildResized` en `web/saveformat.js`, y vale igual para
-la bolsa (`game_data`) y para el baúl (`game_system`).
+contenido: basta comparar el popcount de los bits que cubre (`0..L−1`) antes y
+después. El fichero nuevo acaba justo tras el checksum, así que los restos de un
+guardado anterior, si los había, se pierden; el juego no los lee. Lo implementa
+`reconstruir` en `web/saveformat.js`, y vale igual para la bolsa (`game_data`) y para
+el baúl (`game_system`).
 
 Comprobado en el emulador:
 
@@ -411,9 +450,10 @@ llegaba a filtrar nada.
 
 ## 5.7 Regiones
 
-Todo lo anterior se midió sobre la versión europea, pero **no parece haber nada
-específico de región**. Comprobado con dos partidas americanas de postgame, una de
-cada juego, descargadas de Project Pokemon:
+Todo lo anterior se midió sobre la versión europea. En la americana el formato es el
+mismo, **pero la posición del checksum no**, como explica la sección 5.3. Comprobado
+con dos partidas americanas de postgame, una de cada juego, descargadas de Project
+Pokemon, y con una americana de Portales recién empezada:
 
 | | europea (referencia) | americana |
 |---|---|---|
@@ -421,11 +461,22 @@ cada juego, descargadas de Project Pokemon:
 | Portales: dinero, bolsa, baúl | correctos | correctos (bolsa 26/48, baúl 124) |
 | Megamisterioso | correcto | correcto (almacén 216, bolsa vacía) |
 | round-trip del stream | idéntico | idéntico |
+| fase del checksum (Portales) | 2 / 4 | 6 / 0 (nueva), 4 / 2 (postgame) |
 
 La etiqueta del `game_header` es la misma en las dos regiones y en los dos juegos es
 anterior al lanzamiento japonés, así que no marca la compilación regional sino la
-versión del formato. Es coherente con lo observado: los desplazamientos, el registro
-de objeto y el checksum valen igual en ambas.
+versión del formato. Es coherente con lo observado: los desplazamientos y el registro
+de objeto valen igual en ambas. Lo de la fase no va por región, sino por el contenido
+de cada partida.
+
+Verificado en el juego con la versión americana de Portales (ficheros generados por
+el editor y el mensaje de partida dañada como oráculo):
+
+| partida | cambio | resultado |
+|---|---|---|
+| nueva | dinero; baúl; banco; baúl +1 y banco | aceptada |
+| postgame | dinero; baúl −1; bolsa −1 | aceptada |
+| postgame | dinero con el checksum en cualquier posición de la ventana final | rechazada, las 8 |
 
 De la versión japonesa no se ha podido comprobar nada: no hay partidas en
 circulación. Si su formato cambiara, el editor lo rechazaría al no cuadrarle las

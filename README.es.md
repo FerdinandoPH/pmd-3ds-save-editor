@@ -1,8 +1,8 @@
 # Editor de guardado — Pokémon Mundo Misterioso (3DS)
 
 Edita el dinero, la bolsa y el almacén de una partida de *Portales al Infinito* o
-*Mundo Supermisterioso*. Funciona entero en el navegador: nada se sube a ningún
-servidor.
+*Mundo Supermisterioso*, y el dinero del banco en *Portales al Infinito*. Funciona
+entero en el navegador: nada se sube a ningún servidor.
 
 > **En alfa.** De momento edita dinero y objetos.
 

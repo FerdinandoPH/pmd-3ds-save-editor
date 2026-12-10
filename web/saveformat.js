@@ -70,10 +70,11 @@ async function transformar(bytes, clase, formato) {
 
 // --- perfiles -----------------------------------------------------------------
 
-// `checksumFase`: el fichero mide ceil((L + 8) / 8) bytes, así que L queda en una
-// ventana de 8 posiciones. Lo que la fija es que L mod 8 es constante por fichero:
-// todo lo de longitud variable son registros de 72 bits, múltiplos de 8. Las fases
-// están medidas contra el emulador, fichero a fichero.
+// Dónde está el byte de checksum de cada fichero (ver `checksumBit`):
+//  - `checksum`: un modo por fichero, 'cola' o 'popcount'.
+//  - `checksumFase`: L mod 8 medido en el emulador sobre la partida europea. No es
+//    constante entre partidas (en las americanas sale otra), así que sólo decide
+//    los empates del modo 'popcount' y los ficheros sin modo.
 const PERFILES = {
   gti: {
     nombre: 'Portales al Infinito',
@@ -86,9 +87,10 @@ const PERFILES = {
       bolsa:   { fichero: 'game_data',   bit: 4146, conCantidad: false },
       almacen: { fichero: 'game_system', bit: 942,  conCantidad: true },
     },
+    // El banco va justo detrás del almacén, así que se mueve con él.
+    banco: { fichero: 'game_system', tras: 'almacen', bits: 32 },
+    checksum: { game_data: 'cola', game_system: 'popcount', game_header: 'popcount' },
     checksumFase: { game_data: 2, game_system: 4, game_header: 2 },
-    // game_data acaba en 4 parejas de 32+32 bits pequeñas: sirven para alinear L.
-    checksumCola: { game_data: true },
   },
   psmd: {
     nombre: 'Mundo Megamisterioso',
@@ -103,6 +105,7 @@ const PERFILES = {
       bolsa:   { fichero: 'game_system', tras: 'almacen', conCantidad: false, capacidad: 40 },
       almacen: { fichero: 'game_system', bit: 3029, conCantidad: true, capacidad: 1000 },
     },
+    checksum: { game_system: 'popcount' },
     checksumFase: { game_system: 1, game_data: 0, game_header: 0 },
   },
 };
@@ -149,63 +152,54 @@ function popcountHasta(data, n) {
 }
 
 /**
- * Posición del byte de checksum dentro de un fichero de guardado.
+ * Posición L del byte de checksum dentro de un fichero de guardado.
  *
- * El fichero mide ceil((L + 8) / 8) bytes, así que L cae en una ventana de 8
- * posiciones. La fase de perfil (L mod 8) sirve de primera opción, pero no es
- * constante en todas las partidas: algo de longitud variable no es múltiplo de 8
- * bits. Se descartan los L que dejarían un bit a uno en el relleno de detrás del
- * checksum, y entre los que quedan:
- *  1. si el perfil lo pide (`checksumCola`), se mira la cola del stream, que son
- *     palabras de 32 bits pequeñas (ver `colaAlineada`);
- *  2. si no, vale la fase del perfil, siempre que sobreviva;
- *  3. y si no, el único L cuyo byte coincide con el popcount.
+ * El juego no recorta el fichero al guardar: si el stream nuevo es más corto que
+ * el anterior, detrás del checksum quedan restos del guardado viejo. Así que L no
+ * se puede sacar del tamaño del fichero en general. Según el modo del perfil:
+ *
+ *  - 'popcount': el checksum es el popcount de los bits 0..L-1 (en estos ficheros
+ *    todo se transfiere bit a bit). Se busca en los 8 últimos bits posibles; si
+ *    coincide en más de uno, decide la fase medida. No vale para buscar más atrás:
+ *    en un fichero largo, uno de cada 256 bits coincide por casualidad.
+ *  - 'cola': el stream de `game_data` de Portales acaba en tres parejas de 32+32
+ *    bits (n, 1) y una (0, 0), y después el checksum. Se busca el primer L con esa
+ *    forma a partir de `desde` (el final de la bolsa): lo que haya detrás del
+ *    primero son restos de un guardado anterior más largo, que acababa igual.
+ *  - sin modo: el mayor L ≤ tamaño − 8 con L ≡ `checksumFase` (mod 8).
+ *
+ * Si no se encuentra, se lanza `sinChecksum`: es mejor no editar que escribir el
+ * checksum en otro sitio, porque entonces el juego borra la partida.
  */
-function checksumBit(data, perfil, fichero) {
+function checksumBit(data, perfil, fichero, desde) {
+  const tope = data.length * 8 - 8;             // mayor posición posible
+  const modo = perfil.checksum && perfil.checksum[fichero];
   const fase = perfil.checksumFase[fichero];
+  if (modo === 'popcount') {
+    let aciertos = [];
+    for (let L = Math.max(0, tope - 7); L <= tope; L++) {
+      if (readBits(data, L, 8) === (popcountHasta(data, L) & 0xff)) aciertos.push(L);
+    }
+    if (aciertos.length > 1) aciertos = aciertos.filter((L) => L % 8 === fase);
+    if (aciertos.length === 1) return aciertos[0];
+    throw errorClave('sinChecksum', fichero);
+  }
+  if (modo === 'cola') {
+    for (let L = Math.max(desde || 0, 224); L <= tope; L++) {
+      if (esCola(data, L)) return L;
+    }
+    throw errorClave('sinChecksum', fichero);
+  }
   if (fase === undefined) throw new Error('fichero desconocido: ' + fichero);
-  const bits = data.length * 8;
-  const tope = bits - 8;                        // mayor posición posible
-  let ultimo = bits - 1;                        // último bit a uno del fichero
-  while (ultimo >= 0 && !((data[ultimo >> 3] >> (ultimo & 7)) & 1)) ultimo--;
-  const minimo = Math.max(tope - 7, ultimo - 7);  // el checksum debe cubrir ese bit
-
-  if (perfil.checksumCola && perfil.checksumCola[fichero]) {
-    const L = colaAlineada(data, minimo, tope);
-    if (L !== null) return L;
-  }
-
-  const porFase = tope - (((tope - fase) % 8) + 8) % 8;  // mayor L <= tope con L ≡ fase
-  if (porFase >= minimo) return porFase;
-
-  const aciertos = [];
-  for (let L = minimo; L <= tope; L++) {
-    if (readBits(data, L, 8) === (popcountHasta(data, L) & 0xff)) aciertos.push(L);
-  }
-  if (aciertos.length === 1) return aciertos[0];
-  throw errorClave('sinChecksum', fichero);
+  return tope - (((tope - fase) % 8) + 8) % 8;  // el mayor L <= tope con L ≡ fase
 }
 
-/**
- * El stream de `game_data` de Gates acaba en 4 parejas de (32 + 32) bits, justo
- * antes del checksum. Son números pequeños (en las partidas vistas, (n, 1) y una
- * pareja a cero). Leídas con la rejilla corrida a la derecha, cada palabra se
- * lleva el bit bajo de la siguiente en su bit alto y sale enorme; corridas a la
- * izquierda, salen duplicadas pero pequeñas. La rejilla buena es, pues, la más a la
- * derecha en la que las 8 palabras son pequeñas. Si ninguna rejilla de la ventana
- * es descartable la cola no informa, y se devuelve null.
- */
-function colaAlineada(data, minimo, tope) {
-  const pequena = (L) => {
-    for (let i = 1; i <= 8; i++) {
-      if (L - 32 * i < 0 || readBits(data, L - 32 * i, 32) >= 2 ** 24) return false;
-    }
-    return true;
-  };
-  for (let L = tope; L >= minimo; L--) {
-    if (pequena(L)) return L === tope ? null : L;
-  }
-  return null;
+/** ¿Acaba en L una cola (n, 1) (n, 1) (n, 1) (0, 0) de palabras de 32 bits? */
+function esCola(data, L) {
+  // Primero lo que más descarta, para que recorrer el fichero entero sea rápido.
+  return readBits(data, L - 32, 32) === 0 && readBits(data, L - 64, 32) === 0
+    && readBits(data, L - 96, 32) === 1 && readBits(data, L - 160, 32) === 1
+    && readBits(data, L - 224, 32) === 1;
 }
 
 // --- listas de objetos --------------------------------------------------------
@@ -343,17 +337,9 @@ async function cargar(juego, ficheros) {
   }
   const necesarios = new Set([perfil.dinero.fichero]);
   for (const l of Object.values(perfil.listas)) necesarios.add(l.fichero);
+  if (perfil.banco) necesarios.add(perfil.banco.fichero);
   for (const n of necesarios) {
     if (!streams[n]) throw errorClave('faltaFichero', n);
-  }
-
-  // Sólo se calcula el checksum de los ficheros que el editor puede llegar a
-  // tocar: la fase de los demás no está medida y no hace falta, porque salen
-  // igual que entraron.
-  const checksum = {};
-  for (const n of necesarios) {
-    const pos = checksumBit(streams[n], perfil, n);
-    checksum[n] = { pos, byte: readBits(streams[n], pos, 8) };
   }
 
   // Las listas ancladas van al final: necesitan la posición de aquella en la que
@@ -368,9 +354,23 @@ async function cargar(juego, ficheros) {
       : def;
     listas[clave] = leerLista(stream, perfil, juego, situada);
   }
+
+  // Sólo se busca el checksum de los ficheros que el editor puede llegar a tocar:
+  // los demás salen igual que entraron. El stream sigue, como poco, hasta el final
+  // de sus listas, así que el checksum se busca a partir de ahí.
+  const checksum = {};
+  for (const n of necesarios) {
+    const desde = Math.max(0, ...Object.values(listas)
+      .filter((l) => l.fichero === n).map((l) => l.fin));
+    const pos = checksumBit(streams[n], perfil, n, desde);
+    checksum[n] = { pos, byte: readBits(streams[n], pos, 8) };
+  }
+
+  const banco = perfil.banco;
   return {
     juego, perfil, crudos: ficheros, streams, checksum, listas,
     money: readBits(streams[perfil.dinero.fichero], perfil.dinero.bit, perfil.dinero.bits),
+    bank: banco ? readBits(streams[banco.fichero], listas[banco.tras].fin, banco.bits) : null,
     plausible: Object.values(listas).every(coherente),
   };
 }
@@ -378,13 +378,15 @@ async function cargar(juego, ficheros) {
 // --- escritura ----------------------------------------------------------------
 
 /**
- * Reconstruye un fichero aplicando los cambios de una lista y, si toca, del dinero.
+ * Reconstruye un fichero aplicando los cambios de las listas y, si toca, del dinero
+ * y del banco.
  *
  * Al insertar o quitar un registro, todo lo que va detrás se desplaza y el byte de
- * checksum se mueve con ello; como los registros miden múltiplos de 8 bits la fase
- * de L se conserva y el fichero crece o mengua un número entero de bytes. El
- * contenido de la cola no cambia, así que el checksum se ajusta por diferencia:
- * basta comparar el popcount de la parte reescrita antes y después.
+ * checksum se mueve con ello. El fichero nuevo acaba justo tras el checksum: si el
+ * viejo traía restos de un guardado anterior, se pierden, y no pasa nada porque el
+ * juego no los lee. El contenido de la cola no cambia, así que el checksum se
+ * ajusta por diferencia: basta comparar el popcount de los bits que cubre (0..L-1)
+ * antes y después.
  */
 function reconstruir(save, fichero, cambios) {
   const { juego, perfil } = save;
@@ -396,16 +398,18 @@ function reconstruir(save, fichero, cambios) {
   // ir de atrás hacia delante para que las posiciones ya leídas sigan valiendo.
   const afectadas = Object.entries(perfil.listas)
     .filter(([clave, def]) => def.fichero === fichero && cambios.listas[clave])
-    .map(([clave]) => ({ lista: save.listas[clave], items: cambios.listas[clave] }))
+    .map(([clave]) => ({ clave, lista: save.listas[clave], items: cambios.listas[clave] }))
     .sort((a, b) => b.lista.bit - a.lista.bit);
 
   let out = new Uint8Array(origen);
   let nuevoL = L;
+  const fines = {};        // dónde acaba cada lista ya reescrita
 
-  for (const { lista, items } of afectadas) {
+  for (const { clave, lista, items } of afectadas) {
     const finViejo = lista.fin;
     const anchoNuevo = bitsDeLista(juego, items);
     const finNuevo = lista.inicio + anchoNuevo;
+    fines[clave] = finNuevo;
     if (finNuevo === finViejo) {
       writeBits(out, lista.bit + perfil.cabeceraBits - 32, 32, items.length);
       escribirItems(out, juego, lista.inicio, items);
@@ -423,24 +427,23 @@ function reconstruir(save, fichero, cambios) {
   if (cambios.money !== undefined && perfil.dinero.fichero === fichero) {
     writeBits(out, perfil.dinero.bit, perfil.dinero.bits, cambios.money);
   }
+  const banco = perfil.banco;
+  if (cambios.bank !== undefined && banco && banco.fichero === fichero) {
+    const fin = fines[banco.tras] !== undefined ? fines[banco.tras] : save.listas[banco.tras].fin;
+    writeBits(out, fin, banco.bits, cambios.bank);
+  }
 
-  // El checksum se compara sobre todo el fichero salvo sus propios 8 bits.
   const previo = save.checksum[fichero].byte;
-  const delta = popcountSinChecksum(out, nuevoL) - popcountSinChecksum(origen, L);
+  const delta = popcountHasta(out, nuevoL) - popcountHasta(origen, L);
   const nuevo = (previo + delta) & 0xff;
   writeBits(out, nuevoL, 8, nuevo);
   return { bytes: out, checksum: { previo, nuevo, delta }, checksumPos: nuevoL };
 }
 
-function popcountSinChecksum(data, pos) {
-  let n = popcountHasta(data, data.length * 8);
-  for (let i = 0; i < 8; i++) n -= (data[(pos + i) >> 3] >> ((pos + i) & 7)) & 1;
-  return n;
-}
-
 /**
  * Aplica los cambios y devuelve los ficheros listos para guardar, ya envueltos.
- * `cambios` es { money, listas: { bolsa: [...], almacen: [...] } }.
+ * `cambios` es { money, bank, listas: { bolsa: [...], almacen: [...] } }; `bank`
+ * sólo en los juegos con banco (`perfil.banco`).
  */
 async function construir(save, cambios) {
   const { perfil } = save;
@@ -454,6 +457,7 @@ async function construir(save, cambios) {
 
   const tocados = new Set();
   if (cambios.money !== undefined) tocados.add(perfil.dinero.fichero);
+  if (cambios.bank !== undefined && perfil.banco) tocados.add(perfil.banco.fichero);
   for (const clave of Object.keys(cambios.listas || {})) {
     tocados.add(perfil.listas[clave].fichero);
   }
@@ -462,7 +466,8 @@ async function construir(save, cambios) {
   for (const n of NOMBRES_FICHERO) {
     if (!save.crudos[n]) continue;
     if (!tocados.has(n)) { salida.push({ nombre: n, datos: save.crudos[n] }); continue; }
-    const r = reconstruir(save, n, { money: cambios.money, listas: cambios.listas || {} });
+    const r = reconstruir(save, n, { money: cambios.money, bank: cambios.bank,
+                                     listas: cambios.listas || {} });
     salida.push({ nombre: n, datos: await perfil.codec.cerrar(r.bytes), checksum: r.checksum });
   }
   return salida;

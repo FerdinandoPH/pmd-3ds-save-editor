@@ -1,7 +1,7 @@
 # Save editor — Pokémon Mystery Dungeon (3DS)
 
 Edit the money, the bag and the storage of a *Gates to Infinity* or *Super Mystery
-Dungeon* save. It runs entirely in the browser: nothing is uploaded anywhere.
+Dungeon* save, and the bank money in *Gates to Infinity*. It runs entirely in the browser: nothing is uploaded anywhere.
 
 > **Alpha.** For now it edits money and items.
 

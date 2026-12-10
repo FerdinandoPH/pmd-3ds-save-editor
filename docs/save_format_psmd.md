@@ -86,8 +86,20 @@ inside the checksum breaks it.
 | 743137 | yes | `L ≤ 743129` |
 
 And since the file is `ceil((L+8)/8) = 92893` bytes, `L ≥ 743129`. Hence
-`L = 743129`, phase 1. Adding or removing slots preserves the phase, because records
-are multiples of 8 bits.
+`L = 743129`, phase 1.
+
+That phase is **not** the same in every save. In the American postgame save the
+phase rule gives 786313, where there is a 0 and set bits follow; the checksum is at
+**786320** (phase 0). In `game_system` everything goes bit by bit, so the checksum is
+the popcount of bits `0..L−1`, and that is how the editor locates it: the position of
+the final 8-bit window where the byte matches the popcount. If it matches at more
+than one, the measured phase decides (it happens in one of the European saves).
+
+Verified in-game with the American save: money 50,000 → 99,999 with the checksum at
+786320, accepted and shown as `99,999`; the same at 786313, rejected ("Initialization
+is complete": the game wiped the save). Careful when testing: a money value with the
+same number of set bits as the old one does not change the checksum, and then any
+position passes.
 
 The checksum position of `game_data` and `game_header` is **not measured**: the
 editor does not touch those files, so they come out as they went in.
@@ -216,8 +228,8 @@ With files produced by the editor itself, on the user's save:
 ## 8. Regions
 
 See section 5.7 of `save_format.md`: the American save reads in full at the same
-offsets, with the same format tag and the same item record. The Japanese one remains
-unchecked.
+offsets, with the same format tag and the same item record. The checksum position
+does change (section 4). The Japanese one remains unchecked.
 
 ## 9. Open
 

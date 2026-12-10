@@ -168,7 +168,7 @@ The first fields of `game_data` are therefore:
 | 0 | 0 | 8 | 0 |
 | 8 | 1–4 | 32 | 3 |
 | 40 | **5–8** | 32 | **money carried** = 232 |
-| 72 | 9–12 | 32 | 0 (candidate for bank money) |
+| 72 | 9–12 | 32 | 0 (not the bank money: that is in `game_system`, see 5.5) |
 | 104 | 13–16 | 32 | 0 |
 | 136 | 17–20 | 32 | 0 |
 
@@ -290,9 +290,9 @@ the stream object gives `bits consumed = 506` and `accumulator = 101`; in the fi
 the byte at bit 506 is 101 and the popcount of the preceding 506 bits is 101. It
 matches.
 
-Careful: `L` does **not** coincide with the end of the file. In `game_header` the
-file is 65 bytes for 506+8 bits, but in `game_data` the file (43836 bytes) is a good
-deal larger than the stream, with trailing data that falls outside the checksum.
+Careful: `L` does **not** always coincide with the end of the file. The game does
+not truncate the file when it saves: if the new stream is shorter than the previous
+one, the remains of the old save stay behind the checksum (see below).
 
 ### The accumulator is not a pure popcount
 
@@ -325,13 +325,37 @@ Careful: **extrapolating `L = size_in_bits − 14` does not work**. It fits
 `game_header` and `game_data` but not `game_system`, and taking that rule for
 granted made the game reject an edited save.
 
-The correct rule has two parts. The file is `ceil((L + 8) / 8)` bytes long, which
-pins `L` down to a window of 8 positions; and **`L mod 8` is constant per file**,
-because everything of variable length is 72-bit records and 64-bit headers, both
-multiples of 8. Together they determine `L`:
+The rule used until the American saves showed up was: the file is
+`ceil((L + 8) / 8)` bytes long, which leaves `L` in a window of 8 positions, and
+`L mod 8` is constant per file (phase 2 for `game_data` and `game_header`, 4 for
+`game_system`). **Both halves are false in general**, and an editor following them
+gets the save deleted:
 
-> `L` = the largest value ≤ `size_in_bits − 8` satisfying `L ≡ phase (mod 8)`,
-> with phase 2 for `game_data` and `game_header`, and 4 for `game_system`.
+- **The phase is not constant.** In a fresh American save `game_data` has phase 6 and
+  `game_system` phase 0; in a postgame American save, phase 4 and 2. Something of
+  variable length is not a multiple of 8 bits.
+- **The file may be longer than the stream.** In the American postgame save the
+  `game_data` stream ends at bit 358332 and the file goes on for another ~550 bits:
+  the end of an older, longer save, with the same structure (the game does not
+  truncate). That is 7 bytes too many for the window, so no position in it works:
+  all 8 were tried in-game and all were rejected.
+
+What the editor does now (`checksumBit` in `web/saveformat.js`):
+
+- **`game_system` and `game_header`: by popcount.** There everything is transferred
+  bit by bit, so the checksum *is* the popcount of bits `0..L−1`. In every save seen
+  it matches at exactly one position of the final window. It cannot be used to
+  search further back: in a long file one bit in 256 matches by chance.
+- **`game_data`: by the shape of its tail.** The stream ends with three pairs of
+  32+32 bits `(n, 1)` and one `(0, 0)`, followed by the checksum. The editor takes the
+  **first** position with that shape after the end of the bag: whatever lies past it
+  are the remains of an older save, which ended the same way. In the postgame save
+  the shape shows up twice (358332 and 358877) and the first one is the right one.
+- If the checksum is not found, the editor refuses to edit: writing it in the wrong
+  place makes the game delete the save.
+
+Verified in-game on the European save, on a fresh American one and on the American
+postgame one (section 5.7), with the "corrupted save" message as the oracle.
 
 ### Testing a save without pressing a button
 
@@ -376,17 +400,31 @@ Carrying five Heal Seeds in the bag takes five slots.
 Verified in-game: the editor set all four storage entries to 7 and the money to
 24,680; the game accepted the save and showed exactly that.
 
+## 5.5 Bank money
+
+It lives in **`game_system`, right after the storage list**: 32 bits at the bit
+where the storage ends (`942 + 64 + 72 · entries`). It therefore moves with the
+storage, and the editor writes it after rewriting the list.
+
+Found by comparing two consecutive saves of the same game, before and after
+withdrawing 9999 from the bank in-game: the 32 bits at bit 10078 went from 52520 to
+42521, and the money carried from 0 to 9999. The storage had 126 entries:
+942 + 64 + 126 · 72 = 10078. It holds in the other saves too: 153 in the European
+one, 60684 in the American postgame one.
+
 ## 5.6 Adding and removing slots
 
 Changing a container's item count changes the stream's length: everything after the
-list has to be shifted at bit level and the checksum byte relocated. Since the
-record is 72 bits (a multiple of 8), the phase of `L` is preserved and the file
-grows or shrinks by **9 bytes per slot**.
+list has to be shifted at bit level and the checksum byte relocated. The ordinary
+record is 72 bits, so the stream grows or shrinks by **9 bytes per slot** (13 for a
+treasure box, which carries 32 extra bits: the item inside).
 
 The checksum is still adjusted by difference, because the shifted tail keeps its
-contents: it is enough to compare the popcount of the rewritten part (header plus
-records) before and after. `buildResized` in `web/saveformat.js` implements it, and
-it works the same for the bag (`game_data`) and the storage (`game_system`).
+contents: it is enough to compare the popcount of the bits it covers (`0..L−1`)
+before and after. The new file ends right after the checksum, so the remains of an
+older save, if there were any, are dropped; the game does not read them.
+`reconstruir` in `web/saveformat.js` implements it, and it works the same for the
+bag (`game_data`) and the storage (`game_system`).
 
 Checked on the emulator:
 
@@ -414,9 +452,10 @@ nothing.
 
 ## 5.7 Regions
 
-All of the above was measured on the European version, but **nothing appears to be
-region-specific**. Checked with two American postgame saves, one per game,
-downloaded from Project Pokemon:
+All of the above was measured on the European version. The format is the same in
+the American one, **but the checksum position is not**, as section 5.3 explains.
+Checked with two American postgame saves, one per game, downloaded from Project
+Pokemon, and with a fresh American save of Gates:
 
 | | European (reference) | American |
 |---|---|---|
@@ -424,11 +463,21 @@ downloaded from Project Pokemon:
 | Gates: money, bag, storage | correct | correct (bag 26/48, storage 124) |
 | Super Mystery Dungeon | correct | correct (storage 216, empty bag) |
 | stream round-trip | identical | identical |
+| checksum phase (Gates) | 2 / 4 | 6 / 0 (fresh), 4 / 2 (postgame) |
 
 The `game_header` tag is the same in both regions and, in both games, predates the
 Japanese release, so it marks the format version rather than the regional build.
-That is consistent with what was observed: the offsets, the item record and the
-checksum hold in both.
+That is consistent with what was observed: the offsets and the item record hold in
+both. The phase difference is not about the region but about each save's contents.
+
+Verified in-game with the American version of Gates (files produced by the editor,
+the game's "corrupted save" message as the oracle):
+
+| save | change | result |
+|---|---|---|
+| fresh | money; storage; bank; storage +1 and bank | accepted |
+| postgame | money; storage −1; bag −1 | accepted |
+| postgame | money with the checksum anywhere in the final window | rejected, all 8 |
 
 Nothing could be checked about the Japanese version: no saves are in circulation.
 If its format differed, the editor would reject it because the item lists would not

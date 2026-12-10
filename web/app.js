@@ -236,6 +236,9 @@ function pintarTabla(tablaSel, lista, items, conCantidad, alCambiarNumero) {
 
 function pintarEditor() {
   $('#dinero').value = save.money;
+  const hayBanco = save.bank !== null;
+  $('#campo-banco').hidden = !hayBanco;
+  if (hayBanco) $('#banco').value = save.bank;
 
   for (const clave of ['bolsa', 'almacen']) {
     const lista = save.listas[clave];
@@ -267,15 +270,25 @@ function descargarBlob(nombre, blob) {
 
 async function alDescargar() {
   const el = $('#estado-descarga');
+  const valido = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
   const dinero = Number($('#dinero').value);
-  if (!Number.isFinite(dinero) || dinero < 0 || dinero > 0xffffffff) {
+  if (!valido(dinero)) {
     estado(el, () => t('dineroFuera', 0xffffffff), 'error');
     return;
+  }
+  const cambios = { money: dinero, listas: edicion };
+  if (save.bank !== null) {
+    const banco = Number($('#banco').value);
+    if (!valido(banco)) {
+      estado(el, () => t('bancoFuera', 0xffffffff), 'error');
+      return;
+    }
+    cambios.bank = banco;
   }
 
   let ficheros;
   try {
-    ficheros = await PMD.construir(save, { money: dinero, listas: edicion });
+    ficheros = await PMD.construir(save, cambios);
   } catch (e) {
     estado(el, () => (e.clave ? t(e.clave, ...(e.datos || [])) : e.message), 'error');
     return;

@@ -31,6 +31,7 @@ const TEXTOS = {
 
     pasoEditar: '2. Edita',
     dinero: 'Dinero',
+    banco: 'Dinero en el banco',
     bolsa: 'Objetos de la bolsa',
     notaBolsa: 'Cada ranura lleva un objeto: para llevar cinco Semillas Cura hacen ' +
                'falta cinco ranuras.',
@@ -70,6 +71,7 @@ const TEXTOS = {
     cargado: 'Partida cargada.',
     sinGameHeader: 'sin game_header',
     dineroFuera: 'El dinero debe estar entre 0 y {0}.',
+    bancoFuera: 'El dinero del banco debe estar entre 0 y {0}.',
     descargado: 'Descargado. Copia los ficheros sobre los de tu partida, con ' +
                 'la copia de seguridad hecha.',
     capacidadBolsa: 'La bolsa admite como mucho {0} ranuras.',
@@ -103,6 +105,7 @@ const TEXTOS = {
 
     pasoEditar: '2. Edit',
     dinero: 'Money',
+    banco: 'Money in the bank',
     bolsa: 'Bag items',
     notaBolsa: 'Each slot holds one item: carrying five Heal Seeds takes five slots.',
     almacen: 'Storage',
@@ -140,6 +143,7 @@ const TEXTOS = {
     cargado: 'Save loaded.',
     sinGameHeader: 'no game_header',
     dineroFuera: 'Money must be between 0 and {0}.',
+    bancoFuera: 'Bank money must be between 0 and {0}.',
     descargado: 'Downloaded. Copy the files over your save, once you have a ' +
                 'backup.',
     capacidadBolsa: 'The bag holds at most {0} slots.',

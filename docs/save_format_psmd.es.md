@@ -87,8 +87,20 @@ del checksum lo rompe.
 | 743137 | sí | `L ≤ 743129` |
 
 Y como el fichero mide `ceil((L+8)/8) = 92893` bytes, `L ≥ 743129`. Luego
-`L = 743129`, fase 1. Al añadir o quitar ranuras la fase se conserva, porque los
-registros miden múltiplos de 8 bits.
+`L = 743129`, fase 1.
+
+Esa fase **no** es la misma en todas las partidas. En la americana de postgame la
+regla de la fase da 786313, donde hay un 0 y detrás quedan bits a uno; el checksum
+está en **786320** (fase 0). En `game_system` todo va bit a bit, así que el checksum
+es el popcount de los bits `0..L−1`, y así lo localiza el editor: la posición de la
+ventana final de 8 bits en la que el byte coincide con el popcount. Si coincide en más
+de una, decide la fase medida (pasa en una de las partidas europeas).
+
+Verificado en el juego con la partida americana: dinero 50 000 → 99 999 con el
+checksum en 786320, aceptada y mostrando `99,999`; lo mismo en 786313, rechazada
+(«Initialization is complete»: el juego borró la partida). Ojo al probar: un dinero
+con los mismos bits a uno que el anterior no cambia el checksum, y entonces cualquier
+posición pasa.
 
 La posición del checksum de `game_data` y `game_header` **no está medida**: el
 editor no toca esos ficheros, así que salen igual que entraron.
@@ -220,7 +232,7 @@ Con ficheros generados por el propio editor, sobre la partida del usuario:
 
 Ver la sección 5.7 de `save_format.es.md`: la partida americana se lee entera con los
 mismos desplazamientos, misma etiqueta de formato y mismo registro de objeto. La
-japonesa sigue sin comprobar.
+posición del checksum sí cambia (sección 4). La japonesa sigue sin comprobar.
 
 ## 9. Pendiente
 
