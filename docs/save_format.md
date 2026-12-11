@@ -488,3 +488,27 @@ add up, which is the safe failure.
 - Identify the other four `game_data` containers (5.2), which by their capacities
   (50/50/200/64) and contents look like shops.
 - A complete, ordered dump of the serializer tree into a declarative schema.
+
+## 7. Moves (Gates to Infinity)
+
+Worked out by diffing two saves around a single dojo PP boost (Aerial Ace,
+29 → 31), not from the code.
+
+`game_data` holds three consecutive tables, 33408 bits apart, each with one 48-bit
+record per move id (main-series numbering, 1–559; record 0 is zero):
+
+| bit | width | field |
+|---|---|---|
+| 0 | 12 | unknown, preserved |
+| 12 | 8 | power |
+| 20 | 8 | accuracy (101 = never misses) |
+| 28 | 8 | PP |
+| 36 | 12 | unknown, preserved |
+
+The first table is the one training changes; the other two appear to hold base
+values (inferred). The offset depends on what precedes it, so it is located by
+shape. The checksum updates by bit difference, as for items.
+
+Two-turn moves show power 0 and accuracy 101 in their own record. Dig's power and
+accuracy are in record 564 (matched against in-game values); its PP stays in
+record 91. Fly's are in record 569 (found by boosting its accuracy and diffing two saves). Solar Beam and Bounce are not mapped yet.

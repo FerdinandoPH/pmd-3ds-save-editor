@@ -487,3 +487,29 @@ listas, que es el fallo seguro.
 - Identificar los otros cuatro contenedores de `game_data` (5.2), que por sus
   capacidades (50/50/200/64) y contenido parecen tiendas.
 - Volcado completo y ordenado del árbol de serializadores a un esquema declarativo.
+
+## 7. Movimientos (Portales al Infinito)
+
+Deducido comparando dos partidas antes y después de una sola mejora de PP en el
+dojo (Golpe Aéreo, 29 → 31), no a partir del código.
+
+`game_data` tiene tres tablas seguidas, separadas 33408 bits, cada una con un
+registro de 48 bits por id de movimiento (numeración de la saga principal, 1–559;
+el registro 0 está a cero):
+
+| bit | ancho | campo |
+|---|---|---|
+| 0 | 12 | desconocido, se conserva |
+| 12 | 8 | potencia |
+| 20 | 8 | precisión (101 = no falla nunca) |
+| 28 | 8 | PP |
+| 36 | 12 | desconocido, se conserva |
+
+La primera tabla es la que cambia al entrenar; las otras dos parecen guardar los
+valores de base (inferido). La posición depende de lo que haya delante, así que se
+localiza por su forma. El checksum se actualiza por diferencia de bits, como en los
+objetos.
+
+Los movimientos de dos turnos tienen potencia 0 y precisión 101 en su registro. La
+potencia y la precisión de Excavar están en el registro 564 (cotejado con el
+juego); sus PP siguen en el 91. Las de Vuelo, en el 569 (hallado mejorando su precisión y comparando dos partidas). Rayo Solar y Bote aún sin localizar.
