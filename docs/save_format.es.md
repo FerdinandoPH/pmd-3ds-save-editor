@@ -499,15 +499,19 @@ el registro 0 está a cero):
 
 | bit | ancho | campo |
 |---|---|---|
-| 0 | 12 | desconocido, se conserva |
+| 0 | 12 | entrenamiento: sube de 16 en 16 con cada mejora (inferido), se conserva |
 | 12 | 8 | potencia |
 | 20 | 8 | precisión (101 = no falla nunca) |
 | 28 | 8 | PP |
-| 36 | 12 | desconocido, se conserva |
+| 36 | 12 | entrenamiento: progreso hacia la siguiente mejora (inferido), se conserva |
 
 La primera tabla es la que cambia al entrenar; las otras dos parecen guardar los
-valores de base (inferido). La posición depende de lo que haya delante, así que se
-localiza por su forma. El checksum se actualiza por diferencia de bits, como en los
+valores de base (inferido; son idénticas en todas las partidas vistas). La posición
+depende de lo que haya delante, así que se localiza por su forma: las dos de base se
+anclan de forma estricta (registro 0 y campos de entrenamiento a cero), y la
+primera sólo se comprueba por rangos, porque una tabla entrenada lleva datos en
+esos campos y ni siquiera su registro 0 está a cero. El editor cambia potencia,
+precisión y PP sin tocar los campos de entrenamiento. El checksum se actualiza por diferencia de bits, como en los
 objetos.
 
 Los movimientos de dos turnos tienen potencia 0 y precisión 101 en su registro. La

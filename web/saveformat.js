@@ -94,7 +94,8 @@ const PERFILES = {
     // Tabla de movimientos: un registro de 48 bits por id (el 0 está vacío). Su
     // posición depende de lo que haya delante, así que se localiza al cargar.
     // Van tres tablas seguidas; la primera es la que cambia al entrenar y las
-    // otras parecen guardar los valores de base.
+    // otras parecen guardar los valores de base (en todas las partidas vistas, las
+    // dos son idénticas).
     movimientos: {
       fichero: 'game_data', total: 559, salto: 33408,
       // Movimientos de dos turnos: su registro sólo vale para los PP, y potencia y
@@ -276,38 +277,44 @@ function escribirItems(data, juego, inicio, items) {
 
 // --- movimientos --------------------------------------------------------------
 
-const MOVIMIENTO_BITS = 48;    // ? 12 | potencia 8 | precisión 8 | PP 8 | ? 12
+const MOVIMIENTO_BITS = 48;    // mejoras 12 | potencia 8 | precisión 8 | PP 8 | progreso 12
 const CAMPOS_MOVIMIENTO = {
   power:    { bit: 12, min: 0, max: 99 },
   accuracy: { bit: 20, min: 1, max: 101 },   // 101: no falla nunca
   pp:       { bit: 28, min: 1, max: 99 },
 };
 
-/** ¿Hay en `base` una tabla de movimientos? Descarta al primer registro raro. */
-function esTablaDeMovimientos(data, base, total) {
+/**
+ * ¿Hay en `base` una tabla de movimientos? Descarta al primer registro raro.
+ * `limpia` exige además a cero los campos de entrenamiento (bits 0–11 y 36–47) y
+ * el registro 0 entero: así son las tablas de base, pero no la que se entrena,
+ * que lleva ahí el contador de mejoras y el progreso hacia la siguiente.
+ */
+function esTablaDeMovimientos(data, base, total, limpia) {
   if (base < 0 || base + (total + 1) * MOVIMIENTO_BITS > data.length * 8) return false;
-  if (readBits(data, base, 24) || readBits(data, base + 24, 24)) return false;
+  if (limpia && (readBits(data, base, 24) || readBits(data, base + 24, 24))) return false;
   for (let i = 1; i <= total; i++) {
     const p = base + i * MOVIMIENTO_BITS;
     const pp = readBits(data, p + 28, 8);
-    if (pp < 1 || pp > 127 || readBits(data, p + 20, 8) > 101
-        || readBits(data, p + 8, 4) !== 0) return false;
+    if (pp < 1 || pp > 127 || readBits(data, p + 20, 8) > 101) return false;
+    if (limpia && (readBits(data, p, 12) || readBits(data, p + 36, 12))) return false;
   }
   return true;
 }
 
 /**
  * Lee la tabla de movimientos. Devuelve null si no aparece exactamente una terna
- * de tablas: mejor no editar nada que escribir donde no es.
+ * de tablas: mejor no editar nada que escribir donde no es. Se ancla en las dos
+ * de base, que van limpias; la entrenada se comprueba sólo por rangos.
  */
 function leerMovimientos(data, def) {
   const { total, salto } = def;
   const bases = [];
   const tope = data.length * 8 - 2 * salto - (total + 1) * MOVIMIENTO_BITS;
   for (let base = 0; base <= tope; base++) {
-    if (esTablaDeMovimientos(data, base, total)
-        && esTablaDeMovimientos(data, base + salto, total)
-        && esTablaDeMovimientos(data, base + 2 * salto, total)) bases.push(base);
+    if (esTablaDeMovimientos(data, base + salto, total, true)
+        && esTablaDeMovimientos(data, base + 2 * salto, total, true)
+        && esTablaDeMovimientos(data, base, total, false)) bases.push(base);
   }
   if (bases.length !== 1) return null;
 

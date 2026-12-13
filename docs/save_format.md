@@ -499,15 +499,19 @@ record per move id (main-series numbering, 1–559; record 0 is zero):
 
 | bit | width | field |
 |---|---|---|
-| 0 | 12 | unknown, preserved |
+| 0 | 12 | training: grows by 16 per boost (inferred), preserved |
 | 12 | 8 | power |
 | 20 | 8 | accuracy (101 = never misses) |
 | 28 | 8 | PP |
-| 36 | 12 | unknown, preserved |
+| 36 | 12 | training: progress toward the next boost (inferred), preserved |
 
 The first table is the one training changes; the other two appear to hold base
-values (inferred). The offset depends on what precedes it, so it is located by
-shape. The checksum updates by bit difference, as for items.
+values (inferred; they are identical in every save seen). The offset depends on
+what precedes it, so it is located by shape: the two base tables are anchored
+strictly (record 0 and both training fields all zero), and the first is only
+checked by ranges, because a trained table has its training fields set and even
+record 0 is not zero. The editor changes power, accuracy and PP without touching
+the training fields. The checksum updates by bit difference, as for items.
 
 Two-turn moves show power 0 and accuracy 101 in their own record. Dig's power and
 accuracy are in record 564 (matched against in-game values); its PP stays in
