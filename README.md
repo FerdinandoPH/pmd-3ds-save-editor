@@ -3,7 +3,8 @@
 Edit the money, the bag and the storage of a *Gates to Infinity* or *Super Mystery
 Dungeon* save, and the bank money in *Gates to Infinity*. It runs entirely in the browser: nothing is uploaded anywhere.
 
-> **Alpha.** For now it edits money and items.
+> **Alpha.** It edits money and items, and in *Gates to Infinity* also move power,
+> accuracy and PP (on the **Moves** page).
 
 Works with the **European and American** versions, both verified. The Japanese one
 is untested: if its format turned out to be different, the editor would refuse to

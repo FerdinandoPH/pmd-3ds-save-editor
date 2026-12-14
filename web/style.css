@@ -122,3 +122,29 @@ code {
 }
 
 footer { margin-top: 3rem; color: var(--tenue); font-size: .85rem; }
+
+.paginas { display: flex; gap: 1.25rem; border-bottom: 1px solid var(--linea); padding-bottom: .5rem; }
+.paginas a { color: var(--tenue); }
+.paginas span { font-weight: 600; color: var(--acento); }
+input[type="search"] {
+  padding: .4rem .5rem; border: 1px solid var(--linea); border-radius: 6px;
+  background: var(--panel); color: inherit; font: inherit;
+}
+label.casilla { font-weight: 500; }
+#movimientos input { width: 4.5rem; }
+#movimientos input.editado { border-color: var(--acento); border-width: 2px; }
+#movimientos small { display: block; color: var(--tenue); }
+#movimientos td:last-child { text-align: left; }
+@media (max-width: 30rem) {
+  #movimientos th, #movimientos td { padding: .3rem .15rem; }
+  #movimientos input { width: 3.4rem; }
+}
+
+/* Cabeceras de tabla fijas al hacer scroll (movimientos). */
+#movimientos th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--fondo);
+  box-shadow: 0 1px 0 var(--linea);
+}
