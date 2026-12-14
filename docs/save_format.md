@@ -516,3 +516,28 @@ the training fields. The checksum updates by bit difference, as for items.
 Two-turn moves show power 0 and accuracy 101 in their own record. Dig's power and
 accuracy are in record 564 (matched against in-game values); its PP stays in
 record 91. Fly's are in record 569 (found by boosting its accuracy and diffing two saves). Solar Beam and Bounce are not mapped yet.
+
+## 8. Recruited Pokémon (Gates to Infinity)
+
+Worked out from two saves and the in-game status screens. Editing is verified in-game and survives a dungeon run.
+
+All recruits are in `game_system`. Each record (594 bits) has the value 11 in 32 bits followed by the nickname (11 16-bit characters). From the nickname:
+
+| bit | width | field |
+|---|---|---|
+| −118 | 1 | 1 = in the Members list (records with 0 are hidden) |
+| 176 | 7 | level |
+| 183 | 10 | HP |
+| 193 | 32 | EXP |
+| 225, 233, 241, 249 | 8 | Atk, Def, SpA, SpD |
+
+The active team has a second record in `game_data`, with 32-bit fields. From EXP (about 1206–1207 bits before the nickname):
+
+| bit | field |
+|---|---|
+| −160, −128 | HP |
+| −32 | level |
+| 0 | EXP |
+| 192, 224, 256, 288 | Atk, Def, SpA, SpD |
+| 352, 384, 416, 448 | Atk, Def, SpA, SpD (2) |
+| 160, 320 | = Atk |

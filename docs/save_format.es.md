@@ -517,3 +517,28 @@ objetos.
 Los movimientos de dos turnos tienen potencia 0 y precisión 101 en su registro. La
 potencia y la precisión de Excavar están en el registro 564 (cotejado con el
 juego); sus PP siguen en el 91. Las de Vuelo, en el 569 (hallado mejorando su precisión y comparando dos partidas). Rayo Solar y Bote aún sin localizar.
+
+## 8. Pokémon reclutados (Portales al Infinito)
+
+Deducido de dos partidas y de las pantallas de estado del juego. La edición está verificada en el juego y se conserva tras una mazmorra.
+
+Todos los reclutas están en `game_system`. Cada registro (594 bits) lleva el valor 11 en 32 bits y detrás el apodo (11 caracteres de 16 bits). Desde el apodo:
+
+| bit | width | field |
+|---|---|---|
+| −118 | 1 | 1 = en la lista de miembros (los registros con 0 se ocultan) |
+| 176 | 7 | level |
+| 183 | 10 | HP |
+| 193 | 32 | EXP |
+| 225, 233, 241, 249 | 8 | Atk, Def, SpA, SpD |
+
+El equipo activo tiene otra ficha en `game_data`, con campos de 32 bits. Desde la EXP (unos 1206–1207 bits antes del apodo):
+
+| bit | field |
+|---|---|
+| −160, −128 | HP |
+| −32 | level |
+| 0 | EXP |
+| 192, 224, 256, 288 | Atk, Def, SpA, SpD |
+| 352, 384, 416, 448 | Atk, Def, SpA, SpD (2) |
+| 160, 320 | = Atk |
