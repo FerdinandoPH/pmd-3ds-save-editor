@@ -84,7 +84,7 @@ function pintar() {
   // El equipo va primero.
   const visibles = save.pokemon
     .filter((p) => p.nombre.toLowerCase().includes(buscado))
-    .sort((a, b) => (b.equipo !== null) - (a.equipo !== null) || a.id - b.id);
+    .sort((a, b) => b.enEquipo - a.enEquipo || a.id - b.id);
   const contar = () => {
     $('#pokemon-info').textContent = t('pokemonVistos', visibles.length,
       save.pokemon.filter(editado).length);
@@ -93,7 +93,7 @@ function pintar() {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
     td.textContent = p.nombre;
-    if (p.equipo !== null) {
+    if (p.enEquipo) {
       const marca = document.createElement('small');
       marca.textContent = t('enEquipo');
       td.append(marca);

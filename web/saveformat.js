@@ -365,6 +365,8 @@ function escribirMovimientos(data, base, cambios, def) {
 const APODO_CARACTERES = 11;
 // Bit, antes del apodo, que está a uno sólo en los miembros reclutados.
 const MIEMBRO_BIT = -118;
+// Y éste, sólo en los que van ahora en el equipo.
+const EQUIPO_BIT = -116;
 const CAMPOS_POKEMON = {
   level: { min: 1, max: 100 },
   exp:   { min: 0, max: 9999999 },
@@ -404,7 +406,8 @@ function leerReclutas(data) {
     const nombre = leerApodo(data, bit);
     // Hay registros de Pokémon que no están en la lista de miembros del jugador.
     if (!nombre || !readBits(data, bit + MIEMBRO_BIT, 1)) continue;
-    const p = { id: lista.length, bit, nombre, equipo: null };
+    const p = { id: lista.length, bit, nombre, equipo: null,
+                enEquipo: readBits(data, bit + EQUIPO_BIT, 1) === 1 };
     for (const [campo, [d, n]] of Object.entries(RECLUTA)) p[campo] = readBits(data, bit + d, n);
     if (p.level < 1 || p.level > 100 || p.hp < 1 || p.hp > 999 || p.exp > 0xffffff) continue;
     lista.push(p);
@@ -420,7 +423,10 @@ function esFichaDeEquipo(data, e) {
     && [160, 192, 224, 256, 288, 320, 352, 384, 416, 448].every((d) => entre(d, 999));
 }
 
-/** Enlaza cada recluta del equipo con su ficha de `game_data`. */
+/**
+ * Enlaza cada miembro del equipo con su ficha de `game_data`. Las de quien ya no
+ * va en el equipo pueden seguir ahí con datos viejos, así que se ignoran.
+ */
 function enlazarEquipo(data, reclutas) {
   const nombres = new Set(reclutas.map((p) => p.nombre));
   const iniciales = new Set([...nombres].map((n) => n.charCodeAt(0)));
@@ -432,7 +438,8 @@ function enlazarEquipo(data, reclutas) {
     // La distancia entre la EXP y el apodo varía en algún bit según el Pokémon,
     // y una ficha leída con un bit de desfase puede pasar por buena (valores al
     // doble o a la mitad). Gana la que más se parece a la del recluta.
-    const libres = reclutas.filter((p) => p.nombre === nombre && p.equipo === null);
+    const libres = reclutas.filter(
+      (p) => p.enEquipo && p.nombre === nombre && p.equipo === null);
     let mejor = null;
     for (let e = bit - 1215; e <= bit - 1198; e++) {
       if (!esFichaDeEquipo(data, e)) continue;

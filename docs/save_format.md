@@ -526,12 +526,13 @@ All recruits are in `game_system`. Each record (594 bits) has the value 11 in 32
 | bit | width | field |
 |---|---|---|
 | −118 | 1 | 1 = in the Members list (records with 0 are hidden) |
+| −116 | 1 | 1 = currently in the team |
 | 176 | 7 | level |
 | 183 | 10 | HP |
 | 193 | 32 | EXP |
 | 225, 233, 241, 249 | 8 | Atk, Def, SpA, SpD |
 
-The active team has a second record in `game_data`, with 32-bit fields. From EXP (about 1206–1207 bits before the nickname):
+Team members have a second record; stale ones from earlier runs stay behind, so only records of current members count. It is in `game_data`, with 32-bit fields. From EXP (about 1206–1207 bits before the nickname):
 
 | bit | field |
 |---|---|

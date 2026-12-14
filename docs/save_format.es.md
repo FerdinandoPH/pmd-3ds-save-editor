@@ -527,12 +527,13 @@ Todos los reclutas están en `game_system`. Cada registro (594 bits) lleva el va
 | bit | width | field |
 |---|---|---|
 | −118 | 1 | 1 = en la lista de miembros (los registros con 0 se ocultan) |
+| −116 | 1 | 1 = va ahora en el equipo |
 | 176 | 7 | level |
 | 183 | 10 | HP |
 | 193 | 32 | EXP |
 | 225, 233, 241, 249 | 8 | Atk, Def, SpA, SpD |
 
-El equipo activo tiene otra ficha en `game_data`, con campos de 32 bits. Desde la EXP (unos 1206–1207 bits antes del apodo):
+Los miembros del equipo tienen otra ficha; quedan restos de salidas anteriores, así que sólo cuentan las de los miembros actuales. Está en `game_data`, con campos de 32 bits. Desde la EXP (unos 1206–1207 bits antes del apodo):
 
 | bit | field |
 |---|---|
