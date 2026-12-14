@@ -6,7 +6,8 @@ entero en el navegador: nada se sube a ningún servidor.
 
 > **En alfa.** De momento edita dinero y objetos.
 > En *Portales al Infinito* edita además la potencia, la precisión y los PP de los
-> movimientos (página **Movimientos**).
+> movimientos (página **Movimientos**) y el nivel, la experiencia, los PS y las estadísticas de los reclutas
+> (página **Pokémon**).
 
 Compatible con las versiones **europea y americana**, comprobadas ambas. La
 japonesa no está comprobada: si su formato fuera distinto, el editor se negaría a

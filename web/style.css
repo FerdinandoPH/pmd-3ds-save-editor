@@ -140,8 +140,21 @@ label.casilla { font-weight: 500; }
   #movimientos input { width: 3.4rem; }
 }
 
-/* Cabeceras de tabla fijas al hacer scroll (movimientos). */
-#movimientos th {
+/* Página de Pokémon: tabla ancha, con desplazamiento en pantallas estrechas. */
+body.ancha { max-width: 62rem; }
+/* Sólo en pantallas estrechas: un contenedor con desplazamiento deja la cabecera
+   fija respecto a él y no a la página, así que ahí también se limita el alto. */
+@media (max-width: 64rem) { .desplazable { overflow: auto; max-height: 80vh; } }
+#pokemon input { width: 4.5rem; }
+#pokemon input.campo-exp { width: 7rem; }
+#pokemon input.editado { border-color: var(--acento); border-width: 2px; }
+#pokemon td:first-child { width: auto; color: inherit; }
+#pokemon td:last-child { text-align: left; }
+#pokemon th, #pokemon td { padding: .35rem .25rem; }
+#pokemon small { display: block; color: var(--tenue); }
+
+/* Cabeceras de tabla fijas al hacer scroll (movimientos y Pokémon). */
+#movimientos th, #pokemon th {
   position: sticky;
   top: 0;
   z-index: 1;

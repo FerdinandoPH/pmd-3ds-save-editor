@@ -82,6 +82,20 @@ const TEXTOS = {
     sinNombre: 'objeto {0}',
     navInventario: 'Inventario',
     navMovimientos: 'Movimientos',
+    navPokemon: 'Pokémon',
+    notaPokemon: 'Cambiar el nivel no recalcula las estadísticas ni la experiencia: ajústalas también.',
+    columnaPokemon: 'Pokémon',
+    col_level: 'Nivel',
+    col_exp: 'Exp.',
+    col_hp: 'PS',
+    col_atk: 'Ataque',
+    col_def: 'Defensa',
+    col_spa: 'At. Esp.',
+    col_spd: 'Def. Esp.',
+    enEquipo: 'En el equipo',
+    pokemonVistos: '{0} Pokémon, {1} editados.',
+    sinPokemon: 'No se han encontrado Pokémon reclutados.',
+    pokemonInvalido: 'Valor no válido para {0}.',
     notaMovimientos: 'Sólo para Portales al Infinito. Precisión 101 significa que no ' +
                      'falla nunca. Debajo de cada casilla, el valor de base. Los cambios ' +
                      'de la página de inventario no pasan aquí: descarga allí y carga ' +
@@ -172,6 +186,20 @@ const TEXTOS = {
     sinNombre: 'item {0}',
     navInventario: 'Inventory',
     navMovimientos: 'Moves',
+    navPokemon: 'Pokémon',
+    notaPokemon: 'Changing the level does not recalculate stats or experience: adjust those too.',
+    columnaPokemon: 'Pokémon',
+    col_level: 'Level',
+    col_exp: 'Exp.',
+    col_hp: 'HP',
+    col_atk: 'Attack',
+    col_def: 'Defense',
+    col_spa: 'Sp. Atk',
+    col_spd: 'Sp. Def',
+    enEquipo: 'In the team',
+    pokemonVistos: '{0} Pokémon, {1} edited.',
+    sinPokemon: 'No recruited Pokémon were found.',
+    pokemonInvalido: 'Invalid value for {0}.',
     notaMovimientos: 'Gates to Infinity only. Accuracy 101 means the move never misses. ' +
                      'The base value is shown under each box. Edits made on the ' +
                      'inventory page do not carry over: download there, then load that ' +
