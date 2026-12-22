@@ -152,6 +152,7 @@ body.ancha { max-width: 62rem; }
 #pokemon td:last-child { text-align: left; }
 #pokemon th, #pokemon td { padding: .35rem .25rem; }
 #pokemon small { display: block; color: var(--tenue); }
+#pokemon small.aviso { color: #c0392b; }
 
 /* Cabeceras de tabla fijas al hacer scroll (movimientos y Pokémon). */
 #movimientos th, #pokemon th {

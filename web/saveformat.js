@@ -193,6 +193,15 @@ function checksumBit(data, perfil, fichero, desde) {
     for (let L = Math.max(0, tope - 7); L <= tope; L++) {
       if (readBits(data, L, 8) === (popcountHasta(data, L) & 0xff)) aciertos.push(L);
     }
+    // Tras un cambio, un byte vecino puede cumplir también por casualidad. El
+    // verdadero es el que sólo tiene ceros de relleno detrás hasta el final.
+    if (aciertos.length > 1) {
+      const sinRestos = aciertos.filter((L) => {
+        for (let b = L + 8; b < data.length * 8; b++) if (readBits(data, b, 1)) return false;
+        return true;
+      });
+      if (sinRestos.length) aciertos = sinRestos;
+    }
     if (aciertos.length > 1) aciertos = aciertos.filter((L) => L % 8 === fase);
     if (aciertos.length === 1) return aciertos[0];
     throw errorClave('sinChecksum', fichero);
@@ -367,6 +376,11 @@ const APODO_CARACTERES = 11;
 const MIEMBRO_BIT = -118;
 // Y éste, sólo en los que van ahora en el equipo.
 const EQUIPO_BIT = -116;
+// Distancia, en bits, entre la EXP de la ficha de `game_data` y el apodo. Es
+// ~1206 en las partidas europeas y 1239 en las americanas, así que se busca en
+// un margen amplio y se acepta sólo una ficha que coincida con el recluta.
+const FICHA_DESDE = 1300;
+const FICHA_HASTA = 1150;
 const CAMPOS_POKEMON = {
   level: { min: 1, max: 100 },
   exp:   { min: 0, max: 9999999 },
@@ -401,7 +415,8 @@ function leerApodo(data, bit) {
 function leerReclutas(data) {
   const lista = [];
   const tope = data.length * 8 - 257;
-  for (let bit = 32; bit <= tope; bit++) {
+  // Los campos se leen hasta 118 bits antes del apodo: no empezar antes.
+  for (let bit = Math.max(32, -MIEMBRO_BIT, -EQUIPO_BIT); bit <= tope; bit++) {
     if (!cuentaEs(data, bit - 32, APODO_CARACTERES)) continue;
     const nombre = leerApodo(data, bit);
     // Hay registros de Pokémon que no están en la lista de miembros del jugador.
@@ -420,7 +435,8 @@ function esFichaDeEquipo(data, e) {
   const entre = (d, max) => u(d) >= 1 && u(d) <= max;
   return e >= 160 && entre(-32, 100) && entre(-160, 999) && entre(-128, 999)
     && u(-96) === u(-64) && u(0) <= 0xffffff && u(64) === 0 && u(96) === 0
-    && [160, 192, 224, 256, 288, 320, 352, 384, 416, 448].every((d) => entre(d, 999));
+    // Las estadísticas caben en 8 bits en `game_system`: una ficha con más no es válida.
+    && [160, 192, 224, 256, 288, 320, 352, 384, 416, 448].every((d) => entre(d, CAMPOS_POKEMON.atk.max));
 }
 
 /**
@@ -431,27 +447,34 @@ function enlazarEquipo(data, reclutas) {
   const nombres = new Set(reclutas.map((p) => p.nombre));
   const iniciales = new Set([...nombres].map((n) => n.charCodeAt(0)));
   const tope = data.length * 8 - APODO_CARACTERES * 16;
-  for (let bit = 1200; bit <= tope; bit++) {
+  for (let bit = FICHA_DESDE; bit <= tope; bit++) {
     if (!iniciales.has(readBits(data, bit, 16))) continue;
     const nombre = leerApodo(data, bit);
     if (!nombre || !nombres.has(nombre)) continue;
-    // La distancia entre la EXP y el apodo varía en algún bit según el Pokémon,
-    // y una ficha leída con un bit de desfase puede pasar por buena (valores al
-    // doble o a la mitad). Gana la que más se parece a la del recluta.
+    // Una ficha leída con un bit de desfase puede pasar por buena (valores al
+    // doble o a la mitad), y `game_data` conserva fichas viejas. Por eso sólo vale
+    // una ficha con el mismo nivel y EXP que el recluta. Si ninguna coincide (los
+    // dos ficheros pueden haberse editado por separado, con versiones anteriores
+    // del editor), se acepta la única ficha que haya; si hay varias, ninguna.
+    // El PS no cuenta: puede haberse editado igual.
     const libres = reclutas.filter(
       (p) => p.enEquipo && p.nombre === nombre && p.equipo === null);
+    const fichas = [];
+    for (let e = bit - FICHA_DESDE; e <= bit - FICHA_HASTA; e++) {
+      if (esFichaDeEquipo(data, e)) fichas.push(e);
+    }
+    const valor = (e, campo) => readBits(data, e + EQUIPO[campo][0], 32);
     let mejor = null;
-    for (let e = bit - 1215; e <= bit - 1198; e++) {
-      if (!esFichaDeEquipo(data, e)) continue;
-      for (const p of libres) {
-        let distancia = 0, parecida = true;
-        for (const campo of ['level', 'hp', 'def', 'spa', 'spd']) {
-          const v = readBits(data, e + EQUIPO[campo][0], 32);
-          const d = Math.abs(v - p[campo]) / Math.max(v, p[campo]);
-          if (d > 0.3) parecida = false;
-          distancia += d;
+    for (const p of libres) {
+      const exactas = fichas.filter((e) => valor(e, 'level') === p.level && valor(e, 'exp') === p.exp);
+      const candidatas = exactas.length ? exactas : (fichas.length === 1 ? fichas : []);
+      for (const e of candidatas) {
+        let distancia = exactas.length ? 0 : 1;
+        for (const campo of ['def', 'spa', 'spd']) {
+          const v = valor(e, campo);
+          distancia += Math.abs(v - p[campo]) / (Math.max(v, p[campo]) || 1) / 10;
         }
-        if (parecida && (!mejor || distancia < mejor.distancia)) mejor = { p, e, distancia };
+        if (!mejor || distancia < mejor.distancia) mejor = { p, e, distancia };
       }
     }
     if (!mejor) continue;
@@ -464,6 +487,9 @@ function enlazarEquipo(data, reclutas) {
 function leerPokemon(streams) {
   const lista = leerReclutas(streams.game_system);
   enlazarEquipo(streams.game_data, lista);
+  // Miembros del equipo cuya ficha de `game_data` no se ha encontrado: editarlos
+  // sólo cambiaría `game_system`, que el juego ignora mientras están en el equipo.
+  for (const p of lista) p.sinFicha = p.enEquipo && p.equipo === null;
   return lista;
 }
 
@@ -720,6 +746,7 @@ async function construir(save, cambios) {
         c[campo] === undefined
         || (Number.isInteger(c[campo]) && c[campo] >= min && c[campo] <= max));
       if (!p || !valido) throw errorClave('pokemonInvalido', p ? p.nombre : c.id);
+      if (p.sinFicha) throw errorClave('pokemonSinFicha', p.nombre);
       tocados.add('game_system');
       if (p.equipo !== null) tocados.add('game_data');
     }

@@ -64,6 +64,7 @@ function campo(p, c, alCambiar) {
   inp.min = min;
   inp.max = max;
   inp.value = copia[c];
+  inp.disabled = p.sinFicha;
   inp.className = 'campo-' + c;
   inp.setAttribute('aria-label', p.nombre + ' ' + t('col_' + c));
   const marcar = () => inp.classList.toggle('editado', copia[c] !== p[c]);
@@ -95,7 +96,8 @@ function pintar() {
     td.textContent = p.nombre;
     if (p.enEquipo) {
       const marca = document.createElement('small');
-      marca.textContent = t('enEquipo');
+      marca.textContent = p.sinFicha ? t('sinFichaEquipo') : t('enEquipo');
+      if (p.sinFicha) marca.className = 'aviso';
       td.append(marca);
     }
     tr.append(td, ...CAMPOS.map((c) => campo(p, c, contar)));

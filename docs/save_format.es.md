@@ -520,7 +520,7 @@ juego); sus PP siguen en el 91. Las de Vuelo, en el 569 (hallado mejorando su pr
 
 ## 8. Pokémon reclutados (Portales al Infinito)
 
-Deducido de dos partidas y de las pantallas de estado del juego. La edición está verificada en el juego y se conserva tras una mazmorra.
+Deducido de dos partidas y de las pantallas de estado del juego. La edición está verificada en el juego en la versión USA y se conserva tras una mazmorra.
 
 Todos los reclutas están en `game_system`. Cada registro (594 bits) lleva el valor 11 en 32 bits y detrás el apodo (11 caracteres de 16 bits). Desde el apodo:
 
@@ -533,7 +533,7 @@ Todos los reclutas están en `game_system`. Cada registro (594 bits) lleva el va
 | 193 | 32 | EXP |
 | 225, 233, 241, 249 | 8 | Atk, Def, SpA, SpD |
 
-Los miembros del equipo tienen otra ficha; quedan restos de salidas anteriores, así que sólo cuentan las de los miembros actuales. Está en `game_data`, con campos de 32 bits. Desde la EXP (unos 1206–1207 bits antes del apodo):
+Los miembros del equipo tienen otra ficha; quedan restos de salidas anteriores, así que sólo cuentan las de los miembros actuales. Está en `game_data`, con campos de 32 bits. Desde la EXP (1206–1207 bits antes del apodo en las partidas EUR, 1239 en las USA; se busca entre 1150 y 1300 bits antes del apodo; vale la ficha con el mismo nivel y EXP que `game_system`, o la única candidata; si no, el miembro se muestra como no editable). Mientras un miembro va en el equipo el juego lee esta ficha, así que hay que editar los dos ficheros:
 
 | bit | field |
 |---|---|

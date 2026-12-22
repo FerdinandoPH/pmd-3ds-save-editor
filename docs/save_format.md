@@ -519,7 +519,7 @@ record 91. Fly's are in record 569 (found by boosting its accuracy and diffing t
 
 ## 8. Recruited Pokémon (Gates to Infinity)
 
-Worked out from two saves and the in-game status screens. Editing is verified in-game and survives a dungeon run.
+Worked out from two saves and the in-game status screens. Editing is verified in-game on the USA version and survives a dungeon run.
 
 All recruits are in `game_system`. Each record (594 bits) has the value 11 in 32 bits followed by the nickname (11 16-bit characters). From the nickname:
 
@@ -532,7 +532,7 @@ All recruits are in `game_system`. Each record (594 bits) has the value 11 in 32
 | 193 | 32 | EXP |
 | 225, 233, 241, 249 | 8 | Atk, Def, SpA, SpD |
 
-Team members have a second record; stale ones from earlier runs stay behind, so only records of current members count. It is in `game_data`, with 32-bit fields. From EXP (about 1206–1207 bits before the nickname):
+Team members have a second record; stale ones from earlier runs stay behind, so only records of current members count. It is in `game_data`, with 32-bit fields. From EXP (1206–1207 bits before the nickname in EUR saves, 1239 in USA ones; searched in 1150–1300 bits before the nickname; a record is accepted if its level and EXP equal the `game_system` ones, or if it is the only candidate; otherwise the member is shown as not editable). While a member is in the team the game reads this record, so edits must go to both files:
 
 | bit | field |
 |---|---|
