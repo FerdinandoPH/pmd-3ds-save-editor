@@ -532,7 +532,7 @@ All recruits are in `game_system`. Each record (594 bits) has the value 11 in 32
 | 193 | 32 | EXP |
 | 225, 233, 241, 249 | 8 | Atk, Def, SpA, SpD |
 
-Team members have a second record; stale ones from earlier runs stay behind, so only records of current members count. It is in `game_data`, with 32-bit fields. From EXP (1206–1207 bits before the nickname in EUR saves, 1239 in USA ones; searched in 1150–1300 bits before the nickname; a record is accepted if its level and EXP equal the `game_system` ones, or if it is the only candidate; otherwise the member is shown as not editable). While a member is in the team the game reads this record, so edits must go to both files:
+Team members have a second record; stale ones from earlier runs stay behind, so only records of current members count. It is in `game_data`, with 32-bit fields. From EXP (1206–1207 bits before the nickname in EUR saves, 1239 in USA ones; searched in 1150–1300 bits before the nickname; a record is accepted only if its level and EXP equal the `game_system` ones; otherwise the member is shown as not editable). While a member is in the team the game reads this record, so edits must go to both files:
 
 | bit | field |
 |---|---|

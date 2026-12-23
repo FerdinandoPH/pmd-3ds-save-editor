@@ -453,10 +453,8 @@ function enlazarEquipo(data, reclutas) {
     if (!nombre || !nombres.has(nombre)) continue;
     // Una ficha leída con un bit de desfase puede pasar por buena (valores al
     // doble o a la mitad), y `game_data` conserva fichas viejas. Por eso sólo vale
-    // una ficha con el mismo nivel y EXP que el recluta. Si ninguna coincide (los
-    // dos ficheros pueden haberse editado por separado, con versiones anteriores
-    // del editor), se acepta la única ficha que haya; si hay varias, ninguna.
-    // El PS no cuenta: puede haberse editado igual.
+    // una ficha con el mismo nivel y EXP que el recluta; si ninguna coincide, el
+    // miembro se queda sin enlazar y no se puede editar.
     const libres = reclutas.filter(
       (p) => p.enEquipo && p.nombre === nombre && p.equipo === null);
     const fichas = [];
@@ -467,12 +465,12 @@ function enlazarEquipo(data, reclutas) {
     let mejor = null;
     for (const p of libres) {
       const exactas = fichas.filter((e) => valor(e, 'level') === p.level && valor(e, 'exp') === p.exp);
-      const candidatas = exactas.length ? exactas : (fichas.length === 1 ? fichas : []);
-      for (const e of candidatas) {
-        let distancia = exactas.length ? 0 : 1;
+      for (const e of exactas) {
+        // Desempate, por si hay dos miembros con el mismo apodo, nivel y EXP.
+        let distancia = 0;
         for (const campo of ['def', 'spa', 'spd']) {
           const v = valor(e, campo);
-          distancia += Math.abs(v - p[campo]) / (Math.max(v, p[campo]) || 1) / 10;
+          distancia += Math.abs(v - p[campo]) / (Math.max(v, p[campo]) || 1);
         }
         if (!mejor || distancia < mejor.distancia) mejor = { p, e, distancia };
       }
