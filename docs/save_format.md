@@ -542,3 +542,16 @@ Team members have a second record; stale ones from earlier runs stay behind, so 
 | 192, 224, 256, 288 | Atk, Def, SpA, SpD |
 | 352, 384, 416, 448 | Atk, Def, SpA, SpD (2) |
 | 160, 320 | = Atk |
+
+### Known moves
+
+Worked out from one European save before and after replacing one move in-game, and matched against the in-game move lists.
+
+Each Pokémon has four consecutive 21-bit slots: id (10 bits, same numbering as §7), PP (7 bits), flags (4 bits; `2` on nearly every move, probably "enabled"). An empty slot is all zeros.
+
+| file | first slot |
+|---|---|
+| `game_system` | nickname + 340; the PP field is not kept up to date |
+| `game_data` (team members) | EXP + 1123 in the one save measured, so it is searched in EXP + 900…1400, requiring all four ids to equal the `game_system` ones |
+
+Replacing a move in-game changes the id in both files and, in `game_data`, sets PP to the new move's PP from the table of §7. The editor does the same and keeps the flags.

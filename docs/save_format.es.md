@@ -543,3 +543,16 @@ Los miembros del equipo tienen otra ficha; quedan restos de salidas anteriores, 
 | 192, 224, 256, 288 | Atk, Def, SpA, SpD |
 | 352, 384, 416, 448 | Atk, Def, SpA, SpD (2) |
 | 160, 320 | = Atk |
+
+### Movimientos conocidos
+
+Sacado de una partida europea antes y después de cambiar un movimiento en el juego, y contrastado con las listas de movimientos del juego.
+
+Cada Pokémon tiene cuatro huecos consecutivos de 21 bits: id (10 bits, la numeración de §7), PP (7 bits), marcas (4 bits; `2` en casi todos, probablemente «activado»). Un hueco vacío va todo a cero.
+
+| fichero | primer hueco |
+|---|---|
+| `game_system` | apodo + 340; aquí los PP no se mantienen al día |
+| `game_data` (equipo) | EXP + 1123 en la única partida medida, así que se busca en EXP + 900…1400 exigiendo que los cuatro ids coincidan con los de `game_system` |
+
+Al cambiar un movimiento, el juego cambia el id en los dos ficheros y, en `game_data`, pone los PP del movimiento nuevo según la tabla de §7. El editor hace lo mismo y conserva las marcas.

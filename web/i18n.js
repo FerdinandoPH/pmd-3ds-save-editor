@@ -96,6 +96,11 @@ const TEXTOS = {
     pokemonVistos: '{0} Pokémon, {1} editados.',
     sinPokemon: 'No se han encontrado Pokémon reclutados.',
     pokemonInvalido: 'Valor no válido para {0}.',
+    columnaMovimientos: 'Movimientos',
+    huecoMovimiento: 'movimiento {0}',
+    huecoVacio: '— vacío —',
+    movimientosNoEditables: 'No editables',
+    pokemonMovimientos: 'Movimientos no válidos para {0}.',
     sinFichaEquipo: 'En el equipo: no se ha encontrado su ficha, no se puede editar',
     pokemonSinFicha: '{0} está en el equipo, pero no se ha encontrado su ficha en game_data: editarlo no tendría efecto.',
     notaMovimientos: 'Sólo para Portales al Infinito. Precisión 101 significa que no ' +
@@ -202,6 +207,11 @@ const TEXTOS = {
     pokemonVistos: '{0} Pokémon, {1} edited.',
     sinPokemon: 'No recruited Pokémon were found.',
     pokemonInvalido: 'Invalid value for {0}.',
+    columnaMovimientos: 'Moves',
+    huecoMovimiento: 'move {0}',
+    huecoVacio: '— empty —',
+    movimientosNoEditables: 'Not editable',
+    pokemonMovimientos: 'Invalid moves for {0}.',
     sinFichaEquipo: 'In the team: its record was not found, so it cannot be edited',
     pokemonSinFicha: '{0} is in the team, but its game_data record was not found: editing it would have no effect.',
     notaMovimientos: 'Gates to Infinity only. Accuracy 101 means the move never misses. ' +
