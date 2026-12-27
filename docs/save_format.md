@@ -552,6 +552,6 @@ Each Pokémon has four consecutive 21-bit slots: id (10 bits, same numbering as 
 | file | first slot |
 |---|---|
 | `game_system` | nickname + 340; the PP field is not kept up to date |
-| `game_data` (team members) | EXP + 1123 in the one save measured, so it is searched in EXP + 900…1400, requiring all four ids to equal the `game_system` ones |
+| `game_data` (team members) | nickname − 84: right before it, in both EUR and USA saves. If the four ids differ from the `game_system` ones, the moves are shown as not editable |
 
 Replacing a move in-game changes the id in both files and, in `game_data`, sets PP to the new move's PP from the table of §7. The editor does the same and keeps the flags.

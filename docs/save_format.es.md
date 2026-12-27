@@ -553,6 +553,6 @@ Cada Pokémon tiene cuatro huecos consecutivos de 21 bits: id (10 bits, la numer
 | fichero | primer hueco |
 |---|---|
 | `game_system` | apodo + 340; aquí los PP no se mantienen al día |
-| `game_data` (equipo) | EXP + 1123 en la única partida medida, así que se busca en EXP + 900…1400 exigiendo que los cuatro ids coincidan con los de `game_system` |
+| `game_data` (equipo) | apodo − 84: justo delante de él, tanto en partidas EUR como USA. Si los cuatro ids no coinciden con los de `game_system`, los movimientos se muestran como no editables |
 
 Al cambiar un movimiento, el juego cambia el id en los dos ficheros y, en `game_data`, pone los PP del movimiento nuevo según la tabla de §7. El editor hace lo mismo y conserva las marcas.

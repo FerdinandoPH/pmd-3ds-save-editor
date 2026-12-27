@@ -403,13 +403,10 @@ const EQUIPO = {
 
 // Movimientos conocidos: cuatro huecos de 21 bits (id 10 | PP 7 | marcas 4). En
 // `game_system` empiezan a 340 bits del apodo y el juego no mantiene ahí los PP.
-// En la ficha de `game_data` la posición respecto a la EXP sólo se ha medido en
-// una partida (1123), así que se busca y se exige que los cuatro ids coincidan.
+// En la ficha de `game_data` van justo delante del apodo.
 const HUECOS = 4;
 const HUECO_BITS = 21;
 const HUECOS_BIT = 340;
-const HUECOS_DESDE = 900;
-const HUECOS_HASTA = 1400;
 // Marcas de un movimiento recién puesto en un hueco vacío: las que lleva casi
 // todo movimiento (parece ser «activado»).
 const MARCAS_NUEVO = 2;
@@ -417,22 +414,16 @@ const MARCAS_NUEVO = 2;
 const leerHuecos = (data, bit) => Array.from({ length: HUECOS },
   (_, i) => readBits(data, bit + HUECO_BITS * i, 10));
 
-function localizarHuecos(data, ficha, ids) {
-  const hallados = [];
-  for (let d = HUECOS_DESDE; d <= HUECOS_HASTA; d++) {
-    if (leerHuecos(data, ficha + d).every((id, i) => id === ids[i])) hallados.push(ficha + d);
-  }
-  return hallados.length === 1 ? hallados[0] : null;
-}
-
 /** `movimientos` queda a null si no se puede editar con seguridad. */
 function leerMovimientosDe(streams, p) {
   const ids = leerHuecos(streams.game_system, p.bit + HUECOS_BIT);
   p.movimientos = ids[0] ? ids : null;
   p.huecosFicha = null;
   if (p.movimientos && p.equipo !== null) {
-    p.huecosFicha = localizarHuecos(streams.game_data, p.equipo, ids);
-    if (p.huecosFicha === null) p.movimientos = null;
+    const bit = p.apodoFicha - HUECOS * HUECO_BITS;
+    // Si no son los mismos que en `game_system`, la ficha no es la esperada.
+    if (leerHuecos(streams.game_data, bit).every((id, i) => id === ids[i])) p.huecosFicha = bit;
+    else p.movimientos = null;
   }
 }
 
@@ -541,6 +532,7 @@ function enlazarEquipo(data, reclutas) {
     if (!mejor) continue;
     const { p, e } = mejor;
     p.equipo = e;
+    p.apodoFicha = bit;
     for (const [campo, [d]] of Object.entries(EQUIPO)) p[campo] = readBits(data, e + d, 32);
   }
 }
