@@ -401,6 +401,60 @@ const EQUIPO = {
   atk: [192, 352], def: [224, 384], spa: [256, 416], spd: [288, 448],
 };
 
+// Movimientos conocidos: cuatro huecos de 21 bits (id 10 | PP 7 | marcas 4). En
+// `game_system` empiezan a 340 bits del apodo y el juego no mantiene ahí los PP.
+// En la ficha de `game_data` van justo delante del apodo.
+const HUECOS = 4;
+const HUECO_BITS = 21;
+const HUECOS_BIT = 340;
+// Marcas de un movimiento recién puesto en un hueco vacío: las que lleva casi
+// todo movimiento (parece ser «activado»).
+const MARCAS_NUEVO = 2;
+
+const leerHuecos = (data, bit) => Array.from({ length: HUECOS },
+  (_, i) => readBits(data, bit + HUECO_BITS * i, 10));
+
+/** `movimientos` queda a null si no se puede editar con seguridad. */
+function leerMovimientosDe(streams, p) {
+  const ids = leerHuecos(streams.game_system, p.bit + HUECOS_BIT);
+  p.movimientos = ids[0] ? ids : null;
+  p.huecosFicha = null;
+  if (p.movimientos && p.equipo !== null) {
+    const bit = p.apodoFicha - HUECOS * HUECO_BITS;
+    // Si no son los mismos que en `game_system`, la ficha no es la esperada.
+    if (leerHuecos(streams.game_data, bit).every((id, i) => id === ids[i])) p.huecosFicha = bit;
+    else p.movimientos = null;
+  }
+}
+
+/** ¿Son `nuevos` cuatro huecos válidos para sustituir a los de `p`? */
+function huecosValidos(save, p, nuevos) {
+  if (!p.movimientos || !save.movimientos || !Array.isArray(nuevos)
+      || nuevos.length !== HUECOS) return false;
+  const usados = nuevos.filter((id) => id !== 0);
+  return nuevos.every((id, i) => {
+    if (id === p.movimientos[i]) return true;              // sin tocar
+    if (id === 0) return false;                            // no se borran
+    return (i === 0 || nuevos[i - 1] !== 0)                // sin huecos en medio
+      && usados.filter((x) => x === id).length === 1
+      && save.movimientos.lista.some((m) => m.id === id);
+  });
+}
+
+function escribirHuecos(out, fichero, save, p, nuevos) {
+  const base = fichero === 'game_system' ? p.bit + HUECOS_BIT : p.huecosFicha;
+  if (base === null) return;
+  nuevos.forEach((id, i) => {
+    if (id === p.movimientos[i]) return;
+    const bit = base + HUECO_BITS * i;
+    writeBits(out, bit, 10, id);
+    if (fichero === 'game_data') {
+      writeBits(out, bit + 10, 7, save.movimientos.lista.find((m) => m.id === id).pp);
+    }
+    if (!p.movimientos[i]) writeBits(out, bit + 17, 4, MARCAS_NUEVO);
+  });
+}
+
 function leerApodo(data, bit) {
   let texto = '', fin = false;
   for (let i = 0; i < APODO_CARACTERES; i++) {
@@ -478,6 +532,7 @@ function enlazarEquipo(data, reclutas) {
     if (!mejor) continue;
     const { p, e } = mejor;
     p.equipo = e;
+    p.apodoFicha = bit;
     for (const [campo, [d]] of Object.entries(EQUIPO)) p[campo] = readBits(data, e + d, 32);
   }
 }
@@ -487,14 +542,18 @@ function leerPokemon(streams) {
   enlazarEquipo(streams.game_data, lista);
   // Miembros del equipo cuya ficha de `game_data` no se ha encontrado: editarlos
   // sólo cambiaría `game_system`, que el juego ignora mientras están en el equipo.
-  for (const p of lista) p.sinFicha = p.enEquipo && p.equipo === null;
+  for (const p of lista) {
+    p.sinFicha = p.enEquipo && p.equipo === null;
+    leerMovimientosDe(streams, p);
+  }
   return lista;
 }
 
 /** Escribe en `out` (una copia de `fichero`) los cambios de los Pokémon. */
-function escribirPokemon(out, fichero, lista, cambios) {
+function escribirPokemon(out, fichero, save, cambios) {
   for (const cambio of cambios) {
-    const p = lista[cambio.id];
+    const p = save.pokemon[cambio.id];
+    if (cambio.moves) escribirHuecos(out, fichero, save, p, cambio.moves);
     for (const campo of Object.keys(CAMPOS_POKEMON)) {
       const v = cambio[campo];
       if (v === undefined) continue;
@@ -664,7 +723,7 @@ function reconstruir(save, fichero, cambios) {
   }
 
   // Igual que los movimientos: antes de que las listas desplacen nada.
-  if (cambios.pokemon) escribirPokemon(out, fichero, save.pokemon, cambios.pokemon);
+  if (cambios.pokemon) escribirPokemon(out, fichero, save, cambios.pokemon);
 
   for (const { clave, lista, items } of afectadas) {
     const finViejo = lista.fin;
@@ -745,6 +804,9 @@ async function construir(save, cambios) {
         || (Number.isInteger(c[campo]) && c[campo] >= min && c[campo] <= max));
       if (!p || !valido) throw errorClave('pokemonInvalido', p ? p.nombre : c.id);
       if (p.sinFicha) throw errorClave('pokemonSinFicha', p.nombre);
+      if (c.moves !== undefined && !huecosValidos(save, p, c.moves)) {
+        throw errorClave('pokemonMovimientos', p.nombre);
+      }
       tocados.add('game_system');
       if (p.equipo !== null) tocados.add('game_data');
     }

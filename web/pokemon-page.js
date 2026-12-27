@@ -7,7 +7,12 @@ const CAMPOS = Object.keys(PMD.CAMPOS_POKEMON);
 let save = null;
 let edicion = [];    // copia de trabajo, en el mismo orden que save.pokemon
 
-const editado = (p) => CAMPOS.some((c) => edicion[p.id][c] !== p[c]);
+const movidos = (p) => !!p.movimientos
+  && edicion[p.id].moves.some((id, i) => id !== p.movimientos[i]);
+const editado = (p) => movidos(p) || CAMPOS.some((c) => edicion[p.id][c] !== p[c]);
+
+const nombreMov = (id) => (MOVE_NAMES[I18N.idioma()] || MOVE_NAMES.en)[id]
+  || t('sinNombreMovimiento', id);
 
 function aplicarIdioma(codigo) {
   const usado = I18N.usar(codigo);
@@ -49,7 +54,12 @@ async function recibirFicheros(lista) {
   if (!cargado.pokemon.length) return fallar(() => t('sinPokemon'));
 
   save = cargado;
-  edicion = save.pokemon.map((p) => Object.fromEntries(CAMPOS.map((c) => [c, p[c]])));
+  const def = save.perfil.movimientos;
+  save.movimientos = PMD.leerMovimientos(save.streams[def.fichero], def);
+  edicion = save.pokemon.map((p) => ({
+    ...Object.fromEntries(CAMPOS.map((c) => [c, p[c]])),
+    moves: p.movimientos && [...p.movimientos],
+  }));
   estado($('#estado-descarga'), '');
   estado(el, () => t('cargado') + (save.crudos.game_header ? '' : ' ' + t('sinGameHeader') + '.'),
          save.crudos.game_header ? 'ok' : 'error');
@@ -80,6 +90,58 @@ function campo(p, c, alCambiar) {
   return td;
 }
 
+function celdaMovimientos(p, alCambiar) {
+  const td = document.createElement('td');
+  td.className = 'huecos';
+  if (!p.movimientos || !save.movimientos) {
+    td.textContent = t('movimientosNoEditables');
+    return td;
+  }
+  const moves = edicion[p.id].moves;
+  const opcion = (id) => new Option(id ? nombreMov(id) : t('huecoVacio'), id);
+  const selects = moves.map((_, i) => {
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', p.nombre + ' ' + t('huecoMovimiento', i + 1));
+    sel.append(opcion(moves[i]));
+    // La lista entera se monta al usarla: son cientos de opciones por hueco.
+    let llena = false;
+    const llenar = () => {
+      if (llena) return;
+      llena = true;
+      const ids = save.movimientos.lista.map((m) => m.id)
+        .sort((a, b) => nombreMov(a).localeCompare(nombreMov(b), I18N.idioma()));
+      // Un hueco que ya tenía movimiento no se puede vaciar.
+      if (!p.movimientos[i]) ids.unshift(0);
+      if (moves[i] && !ids.includes(moves[i])) ids.unshift(moves[i]);
+      sel.replaceChildren(...ids.map(opcion));
+      sel.value = moves[i];
+    };
+    sel.addEventListener('pointerdown', llenar);
+    sel.addEventListener('focus', llenar);
+    sel.addEventListener('change', () => {
+      const id = Number(sel.value);
+      if (id && moves.some((x, j) => j !== i && x === id)) {
+        sel.value = moves[i];    // repetido
+        return;
+      }
+      moves[i] = id;
+      // Al vaciar un hueco nuevo, se vacían también los nuevos de detrás.
+      if (!id) for (let j = i + 1; j < moves.length; j++) moves[j] = 0;
+      marcar();
+      alCambiar();
+    });
+    return sel;
+  });
+  const marcar = () => selects.forEach((sel, i) => {
+    if (Number(sel.value) !== moves[i]) sel.value = moves[i];
+    sel.classList.toggle('editado', moves[i] !== p.movimientos[i]);
+    sel.disabled = i > 0 && !moves[i - 1];
+  });
+  marcar();
+  td.append(...selects);
+  return td;
+}
+
 function pintar() {
   const buscado = $('#buscar').value.trim().toLowerCase();
   // El equipo va primero.
@@ -100,7 +162,7 @@ function pintar() {
       if (p.sinFicha) marca.className = 'aviso';
       td.append(marca);
     }
-    tr.append(td, ...CAMPOS.map((c) => campo(p, c, contar)));
+    tr.append(td, ...CAMPOS.map((c) => campo(p, c, contar)), celdaMovimientos(p, contar));
     return tr;
   }));
   contar();
@@ -114,6 +176,7 @@ async function alDescargar() {
   for (const p of save.pokemon) {
     const cambio = { id: p.id };
     for (const c of CAMPOS) if (edicion[p.id][c] !== p[c]) cambio[c] = edicion[p.id][c];
+    if (movidos(p)) cambio.moves = edicion[p.id].moves;
     if (Object.keys(cambio).length > 1) pokemon.push(cambio);
   }
   let ficheros;
